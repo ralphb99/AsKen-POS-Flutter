@@ -114,18 +114,21 @@ class GoogleDriveService {
       InstallationID: InstallationID,
       FolderType: RootFolderType,
       ExpectedName: ExpectedRootFolderName,
+      ExpectedParentFolderID: ParentFolderID,
     );
     await _ValidateFolder(
       FolderID: TransactionLogsFolderID,
       Description: 'transaction logs',
       InstallationID: InstallationID,
       FolderType: TransactionLogsFolderType,
+      ExpectedParentFolderID: RootFolderID,
     );
     await _ValidateFolder(
       FolderID: EodLogsFolderID,
       Description: 'EOD logs',
       InstallationID: InstallationID,
       FolderType: EodLogsFolderType,
+      ExpectedParentFolderID: RootFolderID,
     );
   }
 
@@ -135,6 +138,7 @@ class GoogleDriveService {
     required String InstallationID,
     required String FolderType,
     String? ExpectedName,
+    String? ExpectedParentFolderID,
   }) async {
     final Drive.DriveApi DriveAPI = GetDriveAPI();
     late Object Metadata;
@@ -142,7 +146,7 @@ class GoogleDriveService {
     try {
       Metadata = await DriveAPI.files.get(
         FolderID,
-        $fields: 'id,name,mimeType,trashed,appProperties',
+        $fields: 'id,name,mimeType,trashed,parents,appProperties',
         supportsAllDrives: true,
       );
     } catch (CaughtError) {
@@ -168,7 +172,11 @@ class GoogleDriveService {
           InstallationID: InstallationID,
           FolderType: FolderType,
         ) ||
-        (ExpectedName != null && Metadata.name != ExpectedName)) {
+        (ExpectedName != null && Metadata.name != ExpectedName) ||
+        !_HasExpectedParent(
+          Metadata,
+          ExpectedParentFolderID: ExpectedParentFolderID,
+        )) {
       throw StateError(
         'The configured Google Drive $Description folder does not match this store.',
       );
@@ -257,6 +265,7 @@ class GoogleDriveService {
       FolderID: ExistingFolderID,
       InstallationID: InstallationID,
       FolderType: FolderType,
+      ParentFolderID: ParentFolderID,
     );
     if (ExistingFolder?.id != null && ExistingFolder!.id!.isNotEmpty) {
       return ExistingFolder.id!;
@@ -301,6 +310,7 @@ class GoogleDriveService {
     required String? FolderID,
     required String InstallationID,
     required String FolderType,
+    String? ParentFolderID,
   }) async {
     if (FolderID == null || FolderID.isEmpty) {
       return null;
@@ -320,6 +330,10 @@ class GoogleDriveService {
             Metadata,
             InstallationID: InstallationID,
             FolderType: FolderType,
+          ) ||
+          !_HasExpectedParent(
+            Metadata,
+            ExpectedParentFolderID: ParentFolderID,
           )) {
         return null;
       }
@@ -416,6 +430,17 @@ class GoogleDriveService {
         Properties?[FolderTypePropertyKey] == FolderType &&
         Folder.mimeType == FolderMimeType &&
         Folder.trashed != true;
+  }
+
+  bool _HasExpectedParent(
+    Drive.File Folder, {
+    required String? ExpectedParentFolderID,
+  }) {
+    if (ExpectedParentFolderID == null || ExpectedParentFolderID.isEmpty) {
+      return true;
+    }
+
+    return Folder.parents?.contains(ExpectedParentFolderID) == true;
   }
 
   bool _IsNotFoundError(Object Error) {

@@ -217,7 +217,6 @@ class _CheckoutContent extends StatelessWidget {
           ],
         ),
       ],
-
     );
   }
 
@@ -268,27 +267,9 @@ class _CheckoutContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 10),
-        TextField(
-          key: ValueKey<bool>(State.SearchQuery.isNotEmpty),
-          onChanged: OnSearchChanged,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: 'Search product, brands...',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: State.SearchQuery.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Clear Search',
-                    onPressed: () => OnSearchChanged(''),
-                    icon: const Icon(Icons.clear),
-                  ),
-            filled: true,
-            fillColor: Colors.grey.shade100,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: Colors.black),
-            ),
-          ),
+        _CheckoutSearchField(
+          SearchQuery: State.SearchQuery,
+          OnSearchChanged: OnSearchChanged,
         ),
       ],
     );
@@ -438,6 +419,97 @@ class _CheckoutContent extends StatelessWidget {
           style: TextStyle(color: Colors.grey.shade600),
         ),
       ],
+    );
+  }
+}
+
+class _CheckoutSearchField extends StatefulWidget {
+  final String SearchQuery;
+  final ValueChanged<String> OnSearchChanged;
+
+  const _CheckoutSearchField({
+    required this.SearchQuery,
+    required this.OnSearchChanged,
+  });
+
+  @override
+  State<_CheckoutSearchField> createState() => _CheckoutSearchFieldState();
+}
+
+class _CheckoutSearchFieldState extends State<_CheckoutSearchField> {
+  late final TextEditingController SearchController;
+  late String AppliedQuery;
+  bool HasPendingInput = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppliedQuery = widget.SearchQuery;
+    SearchController = TextEditingController(text: AppliedQuery);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CheckoutSearchField OldWidget) {
+    super.didUpdateWidget(OldWidget);
+
+    if (widget.SearchQuery == AppliedQuery) {
+      HasPendingInput = false;
+      return;
+    }
+
+    if (HasPendingInput) {
+      return;
+    }
+
+    AppliedQuery = widget.SearchQuery;
+    SearchController.value = TextEditingValue(
+      text: AppliedQuery,
+      selection: TextSelection.collapsed(offset: AppliedQuery.length),
+    );
+  }
+
+  void _HandleChanged(String Value) {
+    setState(() {
+      AppliedQuery = Value;
+      HasPendingInput = true;
+    });
+    widget.OnSearchChanged(Value);
+  }
+
+  void _ClearSearch() {
+    SearchController.clear();
+    _HandleChanged('');
+  }
+
+  @override
+  void dispose() {
+    SearchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: SearchController,
+      onChanged: _HandleChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Search product, brands...',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: AppliedQuery.trim().isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear Search',
+                onPressed: _ClearSearch,
+                icon: const Icon(Icons.clear),
+              ),
+        filled: true,
+        fillColor: Colors.grey.shade100,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.black),
+        ),
+      ),
     );
   }
 }

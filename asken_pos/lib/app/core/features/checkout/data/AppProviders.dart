@@ -19,6 +19,7 @@ import 'package:asken_pos/app/core/features/owner/data/GoogleDriveFileUploadServ
 import 'package:asken_pos/app/core/features/owner/data/CloudSyncSettingsService.dart';
 import 'package:asken_pos/app/core/features/owner/data/GoogleDriveFolderPickerService.dart';
 import 'package:asken_pos/app/core/features/owner/data/TransactionSyncService.dart';
+import 'package:asken_pos/app/core/features/owner/data/TransactionSyncDestinationResolver.dart';
 import 'package:asken_pos/app/core/features/printing/data/ReceiptDataService.dart';
 import 'package:asken_pos/app/core/features/printing/data/StoreSettingsService.dart';
 import 'package:asken_pos/app/core/features/printing/data/ThermalPrinterService.dart';
@@ -132,6 +133,7 @@ final TransactionSyncServiceProvider = Provider<TransactionSyncService>((ref) {
     Orchestrator: ref.watch(TransactionSyncOrchestratorProvider),
     UploadService: ref.watch(GoogleDriveFileUploadServiceProvider),
     CloudSettingsService: ref.watch(CloudSyncSettingsServiceProvider),
+    DestinationResolver: const TransactionSyncDestinationResolver(),
   );
 });
 

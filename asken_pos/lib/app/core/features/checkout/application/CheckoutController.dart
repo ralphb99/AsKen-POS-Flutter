@@ -5,6 +5,8 @@ import 'package:asken_pos/app/core/features/checkout/data/AppProviders.dart';
 import 'package:asken_pos/app/core/features/checkout/domain/Cart.dart';
 import 'package:asken_pos/app/core/features/checkout/domain/Product.dart';
 
+const SearchDebounceDuration = Duration(milliseconds: 300);
+
 final CheckoutControllerProvider = AsyncNotifierProvider.autoDispose
     .family<CheckoutController, CheckoutState, String>(CheckoutController.new);
 
@@ -64,12 +66,14 @@ class CheckoutController extends AsyncNotifier<CheckoutState> {
 
   final String CashierName;
   Timer? _SessionSaveTimer;
+  Timer? _SearchDebounceTimer;
   Future<void>? _SessionPersistenceTask;
 
   @override
   Future<CheckoutState> build() async {
     ref.onDispose(() {
       _SessionSaveTimer?.cancel();
+      _SearchDebounceTimer?.cancel();
     });
 
     final ProductData = await ref
@@ -88,12 +92,16 @@ class CheckoutController extends AsyncNotifier<CheckoutState> {
   }
 
   void SetSearchQuery(String Query) {
-    final CurrentState = state.asData?.value;
-    if (CurrentState == null) {
-      return;
-    }
+    _SearchDebounceTimer?.cancel();
+    _SearchDebounceTimer = Timer(SearchDebounceDuration, () {
+      _SearchDebounceTimer = null;
+      final CurrentState = state.asData?.value;
+      if (CurrentState == null) {
+        return;
+      }
 
-    state = AsyncData(CurrentState.copyWith(SearchQuery: Query));
+      state = AsyncData(CurrentState.copyWith(SearchQuery: Query));
+    });
   }
 
   void AddToCart(ProductDisplayData Product) {

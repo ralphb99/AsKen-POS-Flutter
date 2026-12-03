@@ -1,5 +1,7 @@
 # AsKen POS - Next Thread Context
 
+Last updated: 2026-12-03
+
 ## Source of truth and working rules
 
 - Project root: `D:\AsKen-POS-Flutter\asken_pos`
@@ -21,9 +23,11 @@
 
 - Database: `lib/app/core/database/AppDatabase.dart`
 - Tables: `Products`, `ProductVariants`, `Transactions`, `TransactionItems`, `TransactionPrintJobs`, `TransactionSyncBatches`, `EodSummaries`, `EodSummaryItems`, `StoreSettings`, `CloudSyncSettings`
-- Schema version: `9`
+- Schema version: `11`
 - Generated Drift file: `lib/app/core/database/AppDatabase.g.dart`
 - Central providers: `lib/app/core/features/checkout/data/AppProviders.dart`
+- Checkout payment catalog: `lib/app/core/features/checkout/domain/PaymentMethod.dart`
+- Checkout confirmation notifier: `lib/app/core/features/checkout/application/TransactionConfirmationNotifier.dart`
 - Owner feature modules:
   - `application/` for Riverpod notifiers
   - `data/` for database, Drive, export, and sync services
@@ -39,7 +43,11 @@
 - Print jobs store attempt count, last attempt time, printed time, and the last printer error.
 - Print jobs cascade when their retained transaction is deleted.
 - Transaction sync statuses are `pending`, `uploading`, `synced`, and `failed`.
-- `Transactions` stores payment method, sync attempt count, last attempt time, synced time, last error, and sync batch ID.
+- `Transactions` stores payment method, optional payment reference, sync attempt count, last attempt time, synced time, last error, and sync batch ID.
+- Supported payment methods are Cash, Card, Digital Payment, Bank Transfer, and Other.
+- Cashier confirmation is the payment source of truth. The app does not ask for received amount or change, does not require an in-app proof photo, and does not save a transaction until the cashier confirms payment.
+- Non-cash payment reference is optional and can contain a payment reference, external photo identifier, or logbook number. No payment images are stored by the app.
+- Saved transactions have no cashier edit path. Internal sync and print metadata may still be updated by their respective workflows.
 - `TransactionSyncBatches` stores one daily batch per business date, local CSV/TXT paths, checksums, remote file IDs, status, attempt count, errors, and upload time.
 - `EodSummaries` stores one daily summary per business date and `EodSummaryItems` aggregates repeated sales by product variant, product snapshot, unit snapshot, and unit price.
 - `CloudSyncSettings` stores the app-owned root, transaction-log, and EOD-log Google Drive folder IDs, installation identity, provisioning state, owner account, and last validation time for this isolated business installation.
@@ -53,6 +61,8 @@
 - `EodLogsFolderID` -> `eod_logs_folder_i_d`
 - `RootFolderID` -> `root_folder_i_d`
 - `InstallationID` -> `installation_i_d`
+- `PaymentReference` -> `payment_reference`
+- Schema migration 11 adds the nullable `transactions.payment_reference` column to existing installations.
 - Do not add another schema migration unless the schema actually changes.
 - Do not manually edit `AppDatabase.g.dart`; use Drift generation when the environment supports it.
 
@@ -79,15 +89,16 @@ Pending, uploading, failed, recently synced, and not-yet-printed records remain 
 - Web OAuth `serverClientId`: `588343940601-5m912oev3mf1h4m27uhu1b6bprot15o0.apps.googleusercontent.com`
 - Android OAuth client is configured in Google Cloud using package name and SHA-1.
 - Never hardcode an Android client secret or embed any client secret in the application.
-- Folder IDs are not hard-coded as business configuration. On first connection, the app creates an `AsKen POS - <Business Name>` root folder with `Transaction Logs` and `EOD Logs` child folders in the authenticated business account.
+- Folder IDs are not hard-coded as business configuration. On first connection, the app creates an `OFF POS - <Business Name>` root folder with `Transaction Logs` and `EOD Logs` child folders in the authenticated business account.
 - The app stores the generated IDs in `CloudSyncSettings` and reuses them on later connections.
+- Owner Cloud Folder Setup can select an Android Google Drive parent folder or use the authenticated account's My Drive root. The app still generates and owns the business root, Transaction Logs, and EOD Logs child folders.
 - Existing manually-created folders, including the previous transaction and EOD folder IDs, are not deleted or overwritten and remain available as archives.
 - Folder metadata contains an app marker, installation ID, and folder type so provisioning can discover and resume app-owned folders without creating duplicates.
 - Transaction CSV/TXT files upload only to `TransactionLogsFolderID`.
 - EOD CSV/TXT files upload only to `EodLogsFolderID`.
 - New sync batches use the provisioned destinations; existing batches retain their snapshotted destinations.
 
-Important scope consideration: `drive.file` is intentionally narrow. If owner authentication cannot access the shared folder with the configured scope, do not silently broaden permissions. Review a Google Picker-based folder selection flow first. A full `drive` scope requires security and OAuth review consideration.
+Important scope consideration: `drive.file` is intentionally narrow. If owner authentication cannot access the selected parent folder with the configured scope, do not silently broaden permissions. The Android Google Drive parent-folder picker is implemented with the current authorization library and filters for folder MIME types. A full `drive` scope requires security and OAuth review consideration.
 
 Current troubleshooting note: Google Drive may return `File not found`/404 when a pre-existing folder exists but the connected account or app cannot read it. The app now provisions its own folders under the authenticated account and sends `supportsAllDrives: true` for validation, creation, and uploads. This avoids requiring Picker or a broad `drive` scope for normal setup.
 
@@ -125,16 +136,23 @@ Current troubleshooting note: Google Drive may return `File not found`/404 when 
   - Supports sync-all and individual batch retry.
 - `CloudSyncSettingsService.dart` and `CloudSyncSettingsNotifier.dart`
   - Persist provisioning state, installation identity, generated folder IDs, and validation metadata.
+  - Save the selected parent folder or reset to My Drive root.
   - Use Riverpod `AsyncNotifier` for cloud-folder setup state.
+- `GoogleDriveFolderPickerService.dart` and `MainActivity.kt`
+  - Provide the Android parent-folder picker through a Flutter method channel.
+  - Return the selected folder ID to the Riverpod settings notifier.
+  - Use the supported Google authorization resource parameters for folder MIME filtering and single selection.
 - `CloudSyncSettings.dart`
-  - Owner-only read-only setup/status page; folder IDs are generated by the app rather than entered manually.
+  - Owner-only setup/status page with Choose parent folder and Use My Drive root actions.
+  - Child folder IDs are generated by the app rather than entered manually.
 
 ## Current owner experience
 
 - Owner Dashboard includes:
   - Google Drive connect/disconnect.
   - Today-only EOD dashboard metrics: transaction count, sold units, total sales, and distinct cashier names.
-  - EOD Summary records, date filtering, detail view, and CSV/TXT export.
+  - EOD Summary records, date filtering, detail view, and CSV/TXT/XLSX export.
+  - Transaction records with payment method and optional payment reference in detail and exports.
   - Sync Transactions and EOD action.
   - Open Sync Center action.
   - Owner Settings and Cloud Folder Setup.
@@ -152,6 +170,17 @@ Current troubleshooting note: Google Drive may return `File not found`/404 when 
 - The app does not block checkout when sync fails.
 - Clearing an unsaved checkout only clears the current session and never creates an EOD entry.
 
+## Cashier payment confirmation implementation
+
+- `TransactionPreview.dart` shows the final total, a payment-method selector, and the `Confirm Payment & Sale` action.
+- Cash does not ask for received amount or change.
+- Card, Digital Payment, Bank Transfer, and Other show an optional reference/external-proof note field.
+- The app does not verify payment externally. Pressing the confirmation action records the cashier's attestation that the displayed total was paid.
+- `TransactionConfirmationNotifier.dart` uses Riverpod `AsyncNotifier` state and an explicit confirmation-in-progress guard.
+- The confirmation provider is watched by the preview page so its `autoDispose` lifecycle remains valid for the full asynchronous save.
+- The previous first-confirmation failure was caused by treating the notifier's initial `AsyncLoading` state as an active save. That guard was replaced and covered by `test/transaction_confirmation_test.dart`.
+- A debug-only exception/stack-trace log remains at the presentation boundary so future save failures are diagnosable without exposing database details in normal builds.
+
 ## Reusable business-installation model
 
 - The same application binary/codebase is reused by different businesses.
@@ -167,7 +196,10 @@ Current troubleshooting note: Google Drive may return `File not found`/404 when 
 - Repeated sales of the same product variant, product snapshot, unit snapshot, and unit price aggregate into one EOD line.
 - Unsaved checkout clearing does not create or alter EOD data.
 - Owner Dashboard shows today-only EOD metrics.
-- Owner EOD Summary supports date filtering, detailed views, cashier names, CSV/TXT export, and offline persistence.
+- Owner EOD Summary supports date filtering, detailed views, cashier names, CSV/TXT/XLSX export, and offline persistence.
+- EOD details derive completed-transaction payment-method totals for Cash, Card, Digital Payment, Bank Transfer, and Other.
+- XLSX EOD export contains Summary, Items, Cashiers, and Payment Methods worksheets. The Items worksheet contains sold products, units, quantities, unit prices, and line totals for Excel review.
+- Transaction CSV/PDF/TXT exports include payment method and optional payment reference alongside item-level transaction data.
 - Existing transactions are backfilled into EOD summaries during initialization when required.
 
 ## Thermal printing foundation
@@ -199,7 +231,7 @@ The first export checkpoint is implemented as an owner-only flow:
 - `UpdateAppProtocolSnapshotService.dart` reads a consistent Drift snapshot of:
   - Products.
   - Product variants.
-  - Transactions, including pending, failed, uploading, and synced status fields.
+  - Transactions, including payment method, optional payment reference, pending, failed, uploading, and synced status fields.
   - Transaction items.
   - Transaction sync batches, including retry metadata, remote file IDs, and checksums.
   - EOD summaries and aggregated EOD summary items.
@@ -221,6 +253,7 @@ The import and restore-preview checkpoint is now implemented:
 - The owner page shows incoming record counts, unsynced transaction count, and existing/conflicting records before restore.
 - Restore runs inside one Drift transaction and inserts only non-conflicting records.
 - Existing records are never overwritten or deleted. Conflicting records and dependent transaction items are skipped and reported.
+- Optional transaction payment references are restored when present; older backups without that field remain compatible.
 - Device-specific local CSV/TXT paths remain excluded; the updated app can regenerate those files from the restored records.
 
 ## Current sync policy
@@ -259,8 +292,10 @@ Manual daily sync is acceptable for the current business scale.
 ## Next checkpoints
 
 0. Verify the per-business cloud-folder setup on Android:
+   - Choose a parent folder with the in-app Google Drive picker, or select My Drive root.
    - Connect a new business Google account.
    - Confirm the app creates one root folder with separate Transaction Logs and EOD Logs children.
+   - Confirm the root is named `OFF POS - <Business Name>` and only the store name varies between installations.
    - Confirm generated folder IDs and app-owned provisioning state load from Drift.
    - Disconnect/reconnect and confirm no duplicate folders are created.
    - Confirm transaction files upload only to the transaction folder.
@@ -282,32 +317,37 @@ Manual daily sync is acceptable for the current business scale.
    - Cashier login.
    - First-time owner PIN setup.
    - Existing owner PIN login.
+   - Cash payment confirmation without received-amount/change fields.
+   - Digital payment selection with an optional external reference.
+   - Confirm saved transactions have no edit path.
    - Owner Google authentication.
    - Folder validation.
    - CSV/TXT upload.
    - Synced transaction status.
    - Failed upload and retry.
-6. Add a clear daily sync status indicator on the Owner Dashboard:
+5. Add a clear daily sync status indicator on the Owner Dashboard:
    - Pending count.
    - Last successful sync.
    - Sync recommended message.
-7. Add foreground automatic sync on app start/resume only after manual sync is verified.
-8. Add true background scheduling only if the business workflow requires it.
-9. Verify the transaction print-state flow on Android with the placeholder adapter:
+6. Add foreground automatic sync on app start/resume only after manual sync is verified.
+7. Add true background scheduling only if the business workflow requires it.
+8. Verify the transaction print-state flow on Android with the placeholder adapter:
    - Confirming a sale saves the transaction and print job atomically.
    - Confirming a sale returns the cashier to checkout even when printing fails.
    - Retry Print appears on checkout.
    - Retry Print/Reprint Receipt works from Owner Transaction Details.
    - Interrupted `printing` jobs recover as failed after app restart.
-9. Select the owner’s thermal printer model and transport type, then implement and test the ESC/POS adapter behind `ThermalPrinterService`.
+9. Select the owner's thermal printer model and transport type, then implement and test the ESC/POS adapter behind `ThermalPrinterService`.
 
 ## Validation notes
 
 - `flutter pub get` completed successfully after the Google Drive upload dependencies were added.
-- Direct Dart SDK analysis of `lib` and `test` completes with no errors after the cloud-folder implementation. The repository continues to emit existing PascalCase and file-name informational lints.
-- Drift generation completed with the direct Dart SDK and regenerated `AppDatabase.g.dart` for schema version 9.
+- Direct Dart SDK analysis checks for the changed checkout, database, owner, and test modules report no errors. The repository continues to emit existing PascalCase and file-name informational lints.
+- Drift generation completed with the direct Dart SDK and regenerated `AppDatabase.g.dart` for schema version 11.
 - `git diff --check` passes; line-ending warnings may appear because the workspace uses mixed CRLF/LF files.
-- `flutter test test/eod_summary_test.dart` passes all four focused tests, including unprovisioned cloud settings and separate transaction/EOD batch destinations.
-- Full widget-test validation still needs the pre-existing `test/widget_test.dart` fixture reviewed; its `main` function is fully commented out.
+- Focused tests pass: EOD/export/sync tests, payment confirmation regression test, and generic payment-method test pass together (9 tests).
+- `test/widget_test.dart` is active and verifies the generic cashier payment-method catalog.
+- A debug APK was built and installed on the connected Android device. A real cash sale was confirmed and persisted as a transaction, print job, and EOD summary without the previous generic save error.
+- The previous failure was not caused by the device database migration. The device database was verified at schema version 11 with the `payment_reference` column present.
 - The `dart` command wrapper can hang without output in this environment; use `D:\DevTools\flutter\bin\cache\dart-sdk\bin\dart.exe` for bounded analyzer and Drift-generation checks.
-- Runtime testing on an Android device is still required for Google authentication, shared-folder access, resumable upload behavior, login sizing, native backup saving/import, print-job recovery, and the eventual thermal-printer adapter.
+- Runtime testing on an Android device is still required for Google authentication, parent-folder picker/shared-folder access, resumable upload behavior, login sizing, native backup saving/import, print-job recovery, and the eventual thermal-printer adapter.

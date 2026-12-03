@@ -360,7 +360,7 @@ class AppDatabase extends _$AppDatabase {
 
     await into(storeSettings).insert(
       StoreSettingsCompanion.insert(
-        StoreName: 'Educational Supply Store',
+        StoreName: 'Setup Store Name',
         Address: 'Address not configured',
         ContactNumber: const Value('Contact number not configured'),
         ReceiptFooter: const Value('Thank you for your purchase.'),

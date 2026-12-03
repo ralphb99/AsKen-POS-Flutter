@@ -3,6 +3,7 @@ import 'package:asken_pos/app/core/features/owner/data/GoogleDriveFileUploadServ
 import 'package:asken_pos/app/core/features/owner/data/TransactionSyncOrchestrator.dart';
 import 'package:asken_pos/app/core/features/owner/data/TransactionSyncBatchService.dart';
 import 'package:asken_pos/app/core/features/owner/data/CloudSyncSettingsService.dart';
+import 'package:asken_pos/app/core/features/owner/data/TransactionSyncDestinationResolver.dart';
 
 class TransactionSyncResult {
   final int SyncedBatchCount;
@@ -25,15 +26,19 @@ class TransactionSyncService {
   final TransactionSyncOrchestrator Orchestrator;
   final GoogleDriveFileUploadService UploadService;
   final CloudSyncSettingsService CloudSettingsService;
+  final TransactionSyncDestinationResolver DestinationResolver;
 
   const TransactionSyncService({
     required this.BatchService,
     required this.Orchestrator,
     required this.UploadService,
     required this.CloudSettingsService,
+    required this.DestinationResolver,
   });
 
   Future<TransactionSyncResult> SyncPendingBatches() async {
+    await RepairRemoteBatchDestinations();
+
     final PreparedBatches = await Orchestrator.PreparePendingBatches();
     var SyncedBatchCount = 0;
     var FailedBatchCount = 0;
@@ -54,6 +59,56 @@ class TransactionSyncService {
       FailedBatchCount: FailedBatchCount,
       LastError: LastError,
     );
+  }
+
+  Future<void> RepairRemoteBatchDestinations() async {
+    final CloudSettings = await CloudSettingsService.GetSettings();
+    final TransactionLogsFolderID = DestinationResolver.ResolveFolderID(
+      DestinationName: 'transaction logs',
+      SettingsFolderID: CloudSettings.TransactionLogsFolderID,
+      RootFolderID: CloudSettings.RootFolderID,
+      ParentFolderID: CloudSettings.ParentFolderID,
+    );
+    final EodLogsFolderID = DestinationResolver.ResolveFolderID(
+      DestinationName: 'EOD logs',
+      SettingsFolderID: CloudSettings.EodLogsFolderID,
+      RootFolderID: CloudSettings.RootFolderID,
+      ParentFolderID: CloudSettings.ParentFolderID,
+    );
+    final Batches = await BatchService.GetBatchesWithRemoteFiles();
+
+    for (final Batch in Batches) {
+      if (_HasValue(Batch.RemoteFileID)) {
+        await UploadService.MoveToFolder(
+          RemoteFileID: Batch.RemoteFileID!,
+          ParentFolderID: TransactionLogsFolderID,
+        );
+      }
+      if (_HasValue(Batch.RemoteTextFileID)) {
+        await UploadService.MoveToFolder(
+          RemoteFileID: Batch.RemoteTextFileID!,
+          ParentFolderID: TransactionLogsFolderID,
+        );
+      }
+      if (_HasValue(Batch.EodRemoteFileID)) {
+        await UploadService.MoveToFolder(
+          RemoteFileID: Batch.EodRemoteFileID!,
+          ParentFolderID: EodLogsFolderID,
+        );
+      }
+      if (_HasValue(Batch.EodRemoteTextFileID)) {
+        await UploadService.MoveToFolder(
+          RemoteFileID: Batch.EodRemoteTextFileID!,
+          ParentFolderID: EodLogsFolderID,
+        );
+      }
+
+      await BatchService.UpdateFolderDestinations(
+        BatchID: Batch.ID,
+        TransactionLogsFolderID: TransactionLogsFolderID,
+        EodLogsFolderID: EodLogsFolderID,
+      );
+    }
   }
 
   Future<TransactionSyncResult> SyncBatch({required int BatchID}) async {
@@ -83,13 +138,22 @@ class TransactionSyncService {
 
     try {
       final CloudSettings = await CloudSettingsService.GetSettings();
-      final TransactionLogsFolderID = _ResolveFolderID(
-        PreparedBatch.Batch.TransactionLogsFolderID,
-        CloudSettings.TransactionLogsFolderID,
+      final TransactionLogsFolderID = DestinationResolver.ResolveFolderID(
+        DestinationName: 'transaction logs',
+        SettingsFolderID: CloudSettings.TransactionLogsFolderID,
+        RootFolderID: CloudSettings.RootFolderID,
+        ParentFolderID: CloudSettings.ParentFolderID,
       );
-      final EodLogsFolderID = _ResolveFolderID(
-        PreparedBatch.Batch.EodLogsFolderID,
-        CloudSettings.EodLogsFolderID,
+      final EodLogsFolderID = DestinationResolver.ResolveFolderID(
+        DestinationName: 'EOD logs',
+        SettingsFolderID: CloudSettings.EodLogsFolderID,
+        RootFolderID: CloudSettings.RootFolderID,
+        ParentFolderID: CloudSettings.ParentFolderID,
+      );
+      await BatchService.UpdateFolderDestinations(
+        BatchID: PreparedBatch.Batch.ID,
+        TransactionLogsFolderID: TransactionLogsFolderID,
+        EodLogsFolderID: EodLogsFolderID,
       );
 
       final UploadedPrimaryTransaction = await UploadService.UploadOrUpdate(
@@ -206,14 +270,7 @@ class TransactionSyncService {
     return Error.toString().replaceFirst('Exception: ', '').trim();
   }
 
-  String _ResolveFolderID(String? BatchFolderID, String SettingsFolderID) {
-    final CandidateFolderID = BatchFolderID?.trim() ?? '';
-    if (CandidateFolderID.isNotEmpty) {
-      return CandidateFolderID;
-    }
-
-    return SettingsFolderID.trim();
-  }
+  bool _HasValue(String? Value) => Value != null && Value.trim().isNotEmpty;
 
   String _ContentType(String FileName) {
     final LowerName = FileName.toLowerCase();

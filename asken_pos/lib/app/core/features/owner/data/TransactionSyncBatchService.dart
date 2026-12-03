@@ -116,6 +116,43 @@ class TransactionSyncBatchService {
     )..where((Batch) => Batch.ID.equals(BatchID))).getSingleOrNull();
   }
 
+  Future<List<TransactionSyncBatche>> GetBatchesWithRemoteFiles() async {
+    final Batches = await (Database.select(
+      Database.transactionSyncBatches,
+    )).get();
+
+    return Batches.where((Batch) {
+      return _HasValue(Batch.RemoteFileID) ||
+          _HasValue(Batch.RemoteTextFileID) ||
+          _HasValue(Batch.EodRemoteFileID) ||
+          _HasValue(Batch.EodRemoteTextFileID);
+    }).toList(growable: false);
+  }
+
+  Future<void> UpdateFolderDestinations({
+    required int BatchID,
+    required String TransactionLogsFolderID,
+    required String EodLogsFolderID,
+  }) async {
+    final NormalizedTransactionLogsFolderID = TransactionLogsFolderID.trim();
+    final NormalizedEodLogsFolderID = EodLogsFolderID.trim();
+    if (NormalizedTransactionLogsFolderID.isEmpty ||
+        NormalizedEodLogsFolderID.isEmpty) {
+      throw StateError(
+        'Transaction and EOD Drive folder destinations are required.',
+      );
+    }
+
+    await (Database.update(
+      Database.transactionSyncBatches,
+    )..where((Batch) => Batch.ID.equals(BatchID))).write(
+      TransactionSyncBatchesCompanion(
+        TransactionLogsFolderID: Value(NormalizedTransactionLogsFolderID),
+        EodLogsFolderID: Value(NormalizedEodLogsFolderID),
+      ),
+    );
+  }
+
   Future<void> MarkBatchPrepared({
     required int BatchID,
     required String LocalFilePath,
@@ -381,6 +418,10 @@ class TransactionSyncBatchService {
   Value<String?> _NullableFolderID(String FolderID) {
     final TrimmedFolderID = FolderID.trim();
     return TrimmedFolderID.isEmpty ? const Value(null) : Value(TrimmedFolderID);
+  }
+
+  bool _HasValue(String? ValueToCheck) {
+    return ValueToCheck != null && ValueToCheck.trim().isNotEmpty;
   }
 
   String _BusinessDateKey(DateTime Date) {
