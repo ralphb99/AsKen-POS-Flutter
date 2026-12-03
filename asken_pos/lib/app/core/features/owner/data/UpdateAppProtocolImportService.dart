@@ -411,6 +411,13 @@ class UpdateAppProtocolImportService {
             PaymentMethod: Value(
               _ReadString(TransactionRow, 'PaymentMethod', 'Transactions'),
             ),
+            PaymentReference: Value(
+              _ReadNullableString(
+                TransactionRow,
+                'PaymentReference',
+                'Transactions',
+              ),
+            ),
             SyncStatus: Value(
               _ReadString(TransactionRow, 'SyncStatus', 'Transactions'),
             ),
@@ -603,6 +610,20 @@ class UpdateAppProtocolImportService {
         await Database.into(Database.cloudSyncSettings).insert(
           CloudSyncSettingsCompanion.insert(
             ID: Value(CloudSyncSettingID),
+            ParentFolderID: Value(
+              _ReadNullableString(
+                CloudSyncSettingRow,
+                'ParentFolderID',
+                'CloudSyncSettings',
+              ),
+            ),
+            ParentFolderName: Value(
+              _ReadNullableString(
+                CloudSyncSettingRow,
+                'ParentFolderName',
+                'CloudSyncSettings',
+              ),
+            ),
             RootFolderID: Value(
               _ReadNullableString(
                 CloudSyncSettingRow,
@@ -1206,6 +1227,7 @@ class UpdateAppProtocolImportService {
       _ReadInt(Row, 'TotalInCents', 'Transactions');
       _ReadString(Row, 'Status', 'Transactions');
       _ReadString(Row, 'PaymentMethod', 'Transactions');
+      _ReadNullableString(Row, 'PaymentReference', 'Transactions');
       _ValidateSyncStatus(
         _ReadString(Row, 'SyncStatus', 'Transactions'),
         'Transactions',
@@ -1303,6 +1325,8 @@ class UpdateAppProtocolImportService {
       _ReadString(Row, 'TransactionLogsFolderID', 'CloudSyncSettings');
       _ReadString(Row, 'EodLogsFolderID', 'CloudSyncSettings');
       _ReadNullableString(Row, 'RootFolderID', 'CloudSyncSettings');
+      _ReadNullableString(Row, 'ParentFolderID', 'CloudSyncSettings');
+      _ReadNullableString(Row, 'ParentFolderName', 'CloudSyncSettings');
       _ReadNullableString(Row, 'InstallationID', 'CloudSyncSettings');
       _ReadNullableString(Row, 'FolderOwnerEmail', 'CloudSyncSettings');
       _ReadNullableString(Row, 'ProvisioningStatus', 'CloudSyncSettings');

@@ -13,7 +13,7 @@ class GoogleDriveService {
   static const String ApplicationPropertyKey = 'AsKenPOS';
   static const String InstallationPropertyKey = 'InstallationID';
   static const String FolderTypePropertyKey = 'FolderType';
-  static const String RootFolderName = 'AsKen POS';
+  static const String RootFolderName = 'OFF POS';
   static const String TransactionLogsFolderName = 'Transaction Logs';
   static const String EodLogsFolderName = 'EOD Logs';
   static const String WebServerClientID =
@@ -32,44 +32,56 @@ class GoogleDriveService {
     GoogleSignIn? SignIn,
     required this.SettingsService,
     required this.StoreSettings,
-  })
-    : SignIn = SignIn ?? GoogleSignIn.instance;
+  }) : SignIn = SignIn ?? GoogleSignIn.instance;
 
   Future<GoogleDriveConnection> Connect() async {
     await _Initialize();
 
     final GoogleSignInAccount Account = await SignIn.authenticate();
-    final GoogleSignInClientAuthorization Authorization =
-        await _Authorize(Account);
+    final GoogleSignInClientAuthorization Authorization = await _Authorize(
+      Account,
+    );
 
     await _CloseAuthClient();
     _AuthClient = Authorization.authClient(scopes: Scopes);
 
     try {
       final Settings = await SettingsService.GetSettings();
+      final Store = await StoreSettings.GetSettings();
+      final ExpectedRootFolderName = _ExpectedRootFolderName(Store.StoreName);
       final CanReuseFolders =
           Settings.IsAppOwned &&
           Settings.ProvisioningStatus ==
               CloudSyncSettingsService.ProvisionedStatus &&
+          Settings.RootFolderID != null &&
+          Settings.RootFolderID!.isNotEmpty &&
           Settings.TransactionLogsFolderID.isNotEmpty &&
           Settings.EodLogsFolderID.isNotEmpty &&
-          (Settings.FolderOwnerEmail == null ||
-              Settings.FolderOwnerEmail == Account.email);
+          Settings.FolderOwnerEmail == Account.email;
 
       if (CanReuseFolders) {
         try {
           await ValidateConfiguredFolders(
+            RootFolderID: Settings.RootFolderID!,
+            ExpectedRootFolderName: ExpectedRootFolderName,
             TransactionLogsFolderID: Settings.TransactionLogsFolderID,
             EodLogsFolderID: Settings.EodLogsFolderID,
             InstallationID: Settings.InstallationID,
+            ParentFolderID: Settings.ParentFolderID,
           );
-          await SettingsService.MarkValidated(
-            FolderOwnerEmail: Account.email,
-          );
+          await SettingsService.MarkValidated(FolderOwnerEmail: Account.email);
         } on StateError {
+          await SettingsService.BeginProvisioning(
+            RegenerateInstallationID: true,
+          );
           await ProvisionBusinessFolders(Account: Account);
         }
       } else {
+        await SettingsService.BeginProvisioning(
+          RegenerateInstallationID:
+              Settings.ProvisioningStatus !=
+              CloudSyncSettingsService.UnprovisionedStatus,
+        );
         await ProvisionBusinessFolders(Account: Account);
       }
 
@@ -88,10 +100,21 @@ class GoogleDriveService {
   }
 
   Future<void> ValidateConfiguredFolders({
+    required String RootFolderID,
+    required String ExpectedRootFolderName,
     required String TransactionLogsFolderID,
     required String EodLogsFolderID,
     required String InstallationID,
+    String? ParentFolderID,
   }) async {
+    await _ValidateParentFolder(ParentFolderID: ParentFolderID);
+    await _ValidateFolder(
+      FolderID: RootFolderID,
+      Description: 'business root',
+      InstallationID: InstallationID,
+      FolderType: RootFolderType,
+      ExpectedName: ExpectedRootFolderName,
+    );
     await _ValidateFolder(
       FolderID: TransactionLogsFolderID,
       Description: 'transaction logs',
@@ -111,6 +134,7 @@ class GoogleDriveService {
     required String Description,
     required String InstallationID,
     required String FolderType,
+    String? ExpectedName,
   }) async {
     final Drive.DriveApi DriveAPI = GetDriveAPI();
     late Object Metadata;
@@ -143,9 +167,10 @@ class GoogleDriveService {
           Metadata,
           InstallationID: InstallationID,
           FolderType: FolderType,
-        )) {
+        ) ||
+        (ExpectedName != null && Metadata.name != ExpectedName)) {
       throw StateError(
-        'The configured Google Drive $Description folder is not an AsKen POS app-owned folder.',
+        'The configured Google Drive $Description folder does not match this store.',
       );
     }
   }
@@ -169,10 +194,20 @@ class GoogleDriveService {
         : Store.StoreName.trim();
 
     try {
+      final ParentFolderName = await _ValidateParentFolder(
+        ParentFolderID: Settings.ParentFolderID,
+      );
+      if (ParentFolderName != null) {
+        await SettingsService.SaveParentFolderName(
+          ParentFolderName: ParentFolderName,
+        );
+      }
+
       final RootFolderID = await _GetOrCreateFolder(
         FolderName: '$RootFolderName - $BusinessName',
         FolderType: RootFolderType,
         InstallationID: Settings.InstallationID,
+        ParentFolderID: Settings.ParentFolderID,
         ExistingFolderID: Settings.RootFolderID,
       );
       await SettingsService.SaveProvisioningProgress(
@@ -299,6 +334,44 @@ class GoogleDriveService {
     }
   }
 
+  Future<String?> _ValidateParentFolder({
+    required String? ParentFolderID,
+  }) async {
+    if (ParentFolderID == null || ParentFolderID.trim().isEmpty) {
+      return null;
+    }
+
+    final Drive.DriveApi DriveAPI = GetDriveAPI();
+    late Object Metadata;
+    try {
+      Metadata = await DriveAPI.files.get(
+        ParentFolderID,
+        $fields: 'id,name,mimeType,trashed',
+        supportsAllDrives: true,
+      );
+    } catch (CaughtError) {
+      if (_IsNotFoundError(CaughtError)) {
+        throw StateError(
+          'Google Drive cannot access the selected parent folder. '
+          'Choose a folder that the connected Google account can access.',
+        );
+      }
+
+      rethrow;
+    }
+
+    if (Metadata is! Drive.File ||
+        Metadata.id != ParentFolderID ||
+        Metadata.mimeType != FolderMimeType ||
+        Metadata.trashed == true) {
+      throw StateError(
+        'The selected Google Drive parent is not an accessible folder.',
+      );
+    }
+
+    return Metadata.name;
+  }
+
   Future<String?> _FindAppOwnedFolder({
     required String InstallationID,
     required String FolderType,
@@ -351,6 +424,13 @@ class GoogleDriveService {
         ErrorMessage.contains('404');
   }
 
+  String _ExpectedRootFolderName(String StoreName) {
+    final BusinessName = StoreName.trim().isEmpty
+        ? 'Business'
+        : StoreName.trim();
+    return '$RootFolderName - $BusinessName';
+  }
+
   Drive.DriveApi GetDriveAPI() {
     final GoogleApisAuth.AuthClient? AuthClient = _AuthClient;
 
@@ -382,8 +462,9 @@ class GoogleDriveService {
   Future<GoogleSignInClientAuthorization> _Authorize(
     GoogleSignInAccount Account,
   ) async {
-    final GoogleSignInClientAuthorization? ExistingAuthorization =
-        await Account.authorizationClient.authorizationForScopes(Scopes);
+    final GoogleSignInClientAuthorization? ExistingAuthorization = await Account
+        .authorizationClient
+        .authorizationForScopes(Scopes);
 
     return ExistingAuthorization ??
         await Account.authorizationClient.authorizeScopes(Scopes);
@@ -394,7 +475,6 @@ class GoogleDriveService {
     _AuthClient = null;
     AuthClient?.close();
   }
-
 }
 
 class GoogleDriveConnection {

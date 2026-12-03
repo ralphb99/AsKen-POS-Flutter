@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:asken_pos/app/core/features/checkout/application/CheckoutController.dart';
+import 'package:asken_pos/app/core/features/checkout/application/TransactionConfirmationNotifier.dart';
 import 'package:asken_pos/app/core/features/checkout/data/AppProviders.dart';
 import 'package:asken_pos/app/core/features/checkout/domain/Cart.dart';
+import 'package:asken_pos/app/core/features/checkout/domain/PaymentMethod.dart';
 import 'package:asken_pos/app/routes/AppRoutes.dart';
 
 class TransactionPreviewArguments {
@@ -41,6 +44,8 @@ class _TransactionPreviewPageState
     extends ConsumerState<TransactionPreviewPage> {
   bool IsSaving = false;
   String? SaveError;
+  String SelectedPaymentMethod = PaymentMethodCatalog.Cash;
+  final PaymentReferenceController = TextEditingController();
 
   String FormatPeso(int Cents) => '\u20B1${(Cents / 100).toStringAsFixed(2)}';
 
@@ -59,12 +64,18 @@ class _TransactionPreviewPageState
 
     try {
       final SavedTransaction = await ref
-          .read(TransactionServiceProvider)
-          .SaveTransaction(
+          .read(TransactionConfirmationProvider.notifier)
+          .Confirm(
             CashierName: widget.CashierName,
             CartItems: widget.CartItems,
             CartTotalInCents: widget.CartTotalInCents,
+            PaymentMethod: SelectedPaymentMethod,
+            PaymentReference: PaymentReferenceController.text,
           );
+
+      if (SavedTransaction == null) {
+        throw StateError('The transaction confirmation did not complete.');
+      }
 
       await ref
           .read(CheckoutControllerProvider(widget.CashierName).notifier)
@@ -86,7 +97,15 @@ class _TransactionPreviewPageState
         (Route<dynamic> Route) => false,
         arguments: widget.CashierName,
       );
-    } catch (Error) {
+    } catch (Error, StackTrace) {
+      if (kDebugMode) {
+        debugPrint('Transaction confirmation failed: $Error');
+        debugPrintStack(
+          label: 'Transaction confirmation stack trace',
+          stackTrace: StackTrace,
+        );
+      }
+
       if (!mounted) {
         return;
       }
@@ -99,7 +118,15 @@ class _TransactionPreviewPageState
   }
 
   @override
+  void dispose() {
+    PaymentReferenceController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.watch(TransactionConfirmationProvider);
+
     final DateTime Now = DateTime.now();
     final StoreSettings = ref.watch(StoreSettingsProvider).value;
 
@@ -143,6 +170,24 @@ class _TransactionPreviewPageState
                         Theme: Theme.of(context),
                       ),
                       const SizedBox(height: 20),
+                      _PaymentConfirmationCard(
+                        SelectedPaymentMethod: SelectedPaymentMethod,
+                        PaymentReferenceController: PaymentReferenceController,
+                        IsSaving: IsSaving,
+                        OnPaymentMethodChanged: (Value) {
+                          if (Value == null || IsSaving) {
+                            return;
+                          }
+
+                          setState(() {
+                            SelectedPaymentMethod = Value;
+                            if (Value == PaymentMethodCatalog.Cash) {
+                              PaymentReferenceController.clear();
+                            }
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -150,7 +195,7 @@ class _TransactionPreviewPageState
                           label: Text(
                             IsSaving
                                 ? 'Saving Transaction...'
-                                : 'Confirm Transaction',
+                                : 'Confirm Payment & Sale',
                           ),
                           iconAlignment: IconAlignment.end,
                           style: FilledButton.styleFrom(
@@ -162,7 +207,7 @@ class _TransactionPreviewPageState
                       const SizedBox(height: 8),
                       Text(
                         SaveError ??
-                            'The transaction is saved locally before printing.',
+                            'Only confirm after the cashier has checked that payment was received.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: SaveError == null ? null : Colors.red,
@@ -174,6 +219,73 @@ class _TransactionPreviewPageState
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentConfirmationCard extends StatelessWidget {
+  final String SelectedPaymentMethod;
+  final TextEditingController PaymentReferenceController;
+  final bool IsSaving;
+  final ValueChanged<String?> OnPaymentMethodChanged;
+
+  const _PaymentConfirmationCard({
+    required this.SelectedPaymentMethod,
+    required this.PaymentReferenceController,
+    required this.IsSaving,
+    required this.OnPaymentMethodChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final IsCash = SelectedPaymentMethod == PaymentMethodCatalog.Cash;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Payment confirmation',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'The cashier confirms that the customer has paid the total shown above.',
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: SelectedPaymentMethod,
+              decoration: const InputDecoration(
+                labelText: 'Payment method',
+                border: OutlineInputBorder(),
+              ),
+              items: PaymentMethodCatalog.Values.map(
+                (Value) => DropdownMenuItem<String>(
+                  value: Value,
+                  child: Text(PaymentMethodCatalog.DisplayName(Value)),
+                ),
+              ).toList(growable: false),
+              onChanged: IsSaving ? null : OnPaymentMethodChanged,
+            ),
+            if (!IsCash) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: PaymentReferenceController,
+                enabled: !IsSaving,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Reference / external proof note (optional)',
+                  helperText:
+                      'Use a payment reference, logbook number, or external photo identifier.',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

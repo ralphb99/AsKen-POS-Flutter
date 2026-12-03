@@ -39,7 +39,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor Executor) : super(Executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -253,6 +253,28 @@ class AppDatabase extends _$AppDatabase {
           cloudSyncSettings,
           cloudSyncSettings.LastValidatedAt,
           'last_validated_at',
+        );
+      }
+      if (From < 10) {
+        await _AddColumnIfMissing(
+          Migrator,
+          cloudSyncSettings,
+          cloudSyncSettings.ParentFolderID,
+          'parent_folder_i_d',
+        );
+        await _AddColumnIfMissing(
+          Migrator,
+          cloudSyncSettings,
+          cloudSyncSettings.ParentFolderName,
+          'parent_folder_name',
+        );
+      }
+      if (From < 11) {
+        await _AddColumnIfMissing(
+          Migrator,
+          transactions,
+          transactions.PaymentReference,
+          'payment_reference',
         );
       }
     },

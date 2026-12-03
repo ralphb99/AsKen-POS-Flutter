@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:asken_pos/app/core/features/checkout/data/AppProviders.dart';
 import 'package:asken_pos/app/core/features/owner/application/CloudSyncSettingsNotifier.dart';
 import 'package:asken_pos/app/core/features/owner/application/GoogleDriveConnectionNotifier.dart';
 import 'package:asken_pos/app/core/database/AppDatabase.dart';
@@ -30,6 +29,12 @@ class CloudSyncSettingsPage extends ConsumerWidget {
               data: (Settings) => _SettingsContent(
                 Settings: Settings,
                 IsConnecting: IsConnecting,
+                OnChooseParentFolder: () => ref
+                    .read(CloudSyncSettingsProvider.notifier)
+                    .ChooseParentFolder(),
+                OnUseMyDriveRoot: () => ref
+                    .read(CloudSyncSettingsProvider.notifier)
+                    .UseMyDriveRoot(),
                 OnProvision: () async {
                   await ref
                       .read(GoogleDriveConnectionProvider.notifier)
@@ -48,19 +53,22 @@ class CloudSyncSettingsPage extends ConsumerWidget {
 class _SettingsContent extends StatelessWidget {
   final CloudSyncSetting Settings;
   final bool IsConnecting;
+  final Future<void> Function() OnChooseParentFolder;
+  final Future<void> Function() OnUseMyDriveRoot;
   final Future<void> Function() OnProvision;
 
   const _SettingsContent({
     required this.Settings,
     required this.IsConnecting,
+    required this.OnChooseParentFolder,
+    required this.OnUseMyDriveRoot,
     required this.OnProvision,
   });
 
   @override
   Widget build(BuildContext context) {
     final IsProvisioned =
-        Settings.IsAppOwned &&
-        Settings.ProvisioningStatus == 'provisioned';
+        Settings.IsAppOwned && Settings.ProvisioningStatus == 'provisioned';
     final StatusLabel = IsProvisioned
         ? 'App-owned folders are ready.'
         : Settings.ProvisioningStatus == 'repair_required'
@@ -99,6 +107,53 @@ class _SettingsContent extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text('Last validated: ${Settings.LastValidatedAt}'),
                 ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Parent folder',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  Settings.ParentFolderID == null
+                      ? 'My Drive root'
+                      : Settings.ParentFolderName ??
+                            'Selected Google Drive folder',
+                ),
+                if (Settings.ParentFolderID != null) ...[
+                  const SizedBox(height: 4),
+                  SelectableText(Settings.ParentFolderID!),
+                ],
+                const SizedBox(height: 8),
+                const Text(
+                  'The app will create its store folder and both log folders inside this location. Changing it starts a new app-owned folder set and keeps the previous folders intact.',
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: IsConnecting ? null : OnChooseParentFolder,
+                      icon: const Icon(Icons.folder_open_outlined),
+                      label: const Text('Choose parent folder'),
+                    ),
+                    if (Settings.ParentFolderID != null)
+                      TextButton(
+                        onPressed: IsConnecting ? null : OnUseMyDriveRoot,
+                        child: const Text('Use My Drive root'),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),

@@ -83,88 +83,95 @@ class TransactionSyncService {
 
     try {
       final CloudSettings = await CloudSettingsService.GetSettings();
-      final TransactionLogsFolderID =
-          PreparedBatch.Batch.TransactionLogsFolderID ??
-          CloudSettings.TransactionLogsFolderID;
-      final EodLogsFolderID =
-          PreparedBatch.Batch.EodLogsFolderID ?? CloudSettings.EodLogsFolderID;
+      final TransactionLogsFolderID = _ResolveFolderID(
+        PreparedBatch.Batch.TransactionLogsFolderID,
+        CloudSettings.TransactionLogsFolderID,
+      );
+      final EodLogsFolderID = _ResolveFolderID(
+        PreparedBatch.Batch.EodLogsFolderID,
+        CloudSettings.EodLogsFolderID,
+      );
 
-      final UploadedCsv = await UploadService.UploadOrUpdate(
-        LocalFile: PreparedBatch.CsvFile,
+      final UploadedPrimaryTransaction = await UploadService.UploadOrUpdate(
+        LocalFile: PreparedBatch.TransactionPrimaryFile,
         FileName: PreparedBatch.Batch.FileName,
-        ContentType: 'text/csv',
+        ContentType: _ContentType(PreparedBatch.Batch.FileName),
         ParentFolderID: TransactionLogsFolderID,
         RemoteFileID: PreparedBatch.Batch.RemoteFileID,
       );
-      final CsvFileID = _RequireFileID(UploadedCsv);
+      final PrimaryTransactionFileID = _RequireFileID(
+        UploadedPrimaryTransaction,
+      );
       await BatchService.SaveRemoteFileID(
         BatchID: PreparedBatch.Batch.ID,
-        RemoteFileID: CsvFileID,
+        RemoteFileID: PrimaryTransactionFileID,
       );
 
       final TextFileName = PreparedBatch.Batch.TextFileName;
       if (TextFileName == null || TextFileName.isEmpty) {
-        throw StateError('The selected sync batch has no TXT file name.');
+        throw StateError('The selected sync batch has no CSV file name.');
       }
 
-      final UploadedText = await UploadService.UploadOrUpdate(
-        LocalFile: PreparedBatch.TextFile,
+      final UploadedTransactionCsv = await UploadService.UploadOrUpdate(
+        LocalFile: PreparedBatch.TransactionCsvFile,
         FileName: TextFileName,
-        ContentType: 'text/plain',
+        ContentType: _ContentType(TextFileName),
         ParentFolderID: TransactionLogsFolderID,
         RemoteFileID: PreparedBatch.Batch.RemoteTextFileID,
       );
-      final TextFileID = _RequireFileID(UploadedText);
+      final TransactionCsvFileID = _RequireFileID(UploadedTransactionCsv);
       await BatchService.SaveRemoteFileID(
         BatchID: PreparedBatch.Batch.ID,
-        RemoteTextFileID: TextFileID,
+        RemoteTextFileID: TransactionCsvFileID,
       );
 
       final EodFileName = PreparedBatch.Batch.EodFileName;
       final EodTextFileName = PreparedBatch.Batch.EodTextFileName;
       if (EodFileName == null || EodFileName.isEmpty) {
-        throw StateError('The selected sync batch has no EOD CSV file name.');
+        throw StateError(
+          'The selected sync batch has no EOD workbook file name.',
+        );
       }
       if (EodTextFileName == null || EodTextFileName.isEmpty) {
-        throw StateError('The selected sync batch has no EOD TXT file name.');
+        throw StateError('The selected sync batch has no EOD CSV file name.');
       }
 
-      final UploadedEod = await UploadService.UploadOrUpdate(
-        LocalFile: PreparedBatch.EodCsvFile,
+      final UploadedPrimaryEod = await UploadService.UploadOrUpdate(
+        LocalFile: PreparedBatch.EodPrimaryFile,
         FileName: EodFileName,
-        ContentType: 'text/csv',
+        ContentType: _ContentType(EodFileName),
         ParentFolderID: EodLogsFolderID,
         RemoteFileID: PreparedBatch.Batch.EodRemoteFileID,
       );
-      final EodFileID = _RequireFileID(UploadedEod);
+      final PrimaryEodFileID = _RequireFileID(UploadedPrimaryEod);
       await BatchService.SaveRemoteFileID(
         BatchID: PreparedBatch.Batch.ID,
-        EodRemoteFileID: EodFileID,
+        EodRemoteFileID: PrimaryEodFileID,
       );
 
-      final UploadedEodText = await UploadService.UploadOrUpdate(
-        LocalFile: PreparedBatch.EodTextFile,
+      final UploadedEodCsv = await UploadService.UploadOrUpdate(
+        LocalFile: PreparedBatch.EodCsvFile,
         FileName: EodTextFileName,
-        ContentType: 'text/plain',
+        ContentType: _ContentType(EodTextFileName),
         ParentFolderID: EodLogsFolderID,
         RemoteFileID: PreparedBatch.Batch.EodRemoteTextFileID,
       );
-      final EodTextFileID = _RequireFileID(UploadedEodText);
+      final EodCsvFileID = _RequireFileID(UploadedEodCsv);
       await BatchService.SaveRemoteFileID(
         BatchID: PreparedBatch.Batch.ID,
-        EodRemoteTextFileID: EodTextFileID,
+        EodRemoteTextFileID: EodCsvFileID,
       );
 
       await BatchService.MarkBatchUploaded(
         BatchID: PreparedBatch.Batch.ID,
-        Checksum: PreparedBatch.CsvChecksum,
-        TextChecksum: PreparedBatch.TextChecksum,
-        EodChecksum: PreparedBatch.EodChecksum,
-        EodTextChecksum: PreparedBatch.EodTextChecksum,
-        RemoteFileID: CsvFileID,
-        RemoteTextFileID: TextFileID,
-        EodRemoteFileID: EodFileID,
-        EodRemoteTextFileID: EodTextFileID,
+        Checksum: PreparedBatch.TransactionPrimaryChecksum,
+        TextChecksum: PreparedBatch.TransactionCsvChecksum,
+        EodChecksum: PreparedBatch.EodPrimaryChecksum,
+        EodTextChecksum: PreparedBatch.EodCsvChecksum,
+        RemoteFileID: PrimaryTransactionFileID,
+        RemoteTextFileID: TransactionCsvFileID,
+        EodRemoteFileID: PrimaryEodFileID,
+        EodRemoteTextFileID: EodCsvFileID,
       );
 
       return const TransactionSyncResult(
@@ -197,5 +204,28 @@ class TransactionSyncService {
 
   String _FormatError(Object Error) {
     return Error.toString().replaceFirst('Exception: ', '').trim();
+  }
+
+  String _ResolveFolderID(String? BatchFolderID, String SettingsFolderID) {
+    final CandidateFolderID = BatchFolderID?.trim() ?? '';
+    if (CandidateFolderID.isNotEmpty) {
+      return CandidateFolderID;
+    }
+
+    return SettingsFolderID.trim();
+  }
+
+  String _ContentType(String FileName) {
+    final LowerName = FileName.toLowerCase();
+    if (LowerName.endsWith('.pdf')) {
+      return 'application/pdf';
+    }
+    if (LowerName.endsWith('.xlsx')) {
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+    if (LowerName.endsWith('.csv')) {
+      return 'text/csv';
+    }
+    return 'text/plain';
   }
 }

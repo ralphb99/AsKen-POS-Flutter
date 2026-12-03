@@ -58,15 +58,29 @@ class EodSummaryLine {
   });
 }
 
+class EodPaymentMethodSummary {
+  final String PaymentMethod;
+  final int TransactionCount;
+  final int TotalSalesInCents;
+
+  const EodPaymentMethodSummary({
+    required this.PaymentMethod,
+    required this.TransactionCount,
+    required this.TotalSalesInCents,
+  });
+}
+
 class EodSummaryDetails {
   final EodSummaryRecord Summary;
   final List<EodSummaryLine> Lines;
   final List<String> CashierNames;
+  final List<EodPaymentMethodSummary> PaymentMethods;
 
   const EodSummaryDetails({
     required this.Summary,
     required this.Lines,
     required this.CashierNames,
+    this.PaymentMethods = const <EodPaymentMethodSummary>[],
   });
 }
 

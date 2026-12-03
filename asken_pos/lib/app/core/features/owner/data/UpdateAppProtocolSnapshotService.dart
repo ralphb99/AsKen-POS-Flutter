@@ -98,6 +98,7 @@ class UpdateAppProtocolSnapshotService {
       'TotalInCents': TransactionRow.TotalInCents,
       'Status': TransactionRow.Status,
       'PaymentMethod': TransactionRow.PaymentMethod,
+      'PaymentReference': TransactionRow.PaymentReference,
       'SyncStatus': TransactionRow.SyncStatus,
       'SyncAttemptCount': TransactionRow.SyncAttemptCount,
       'LastSyncAttemptAt': _FormatDateTime(TransactionRow.LastSyncAttemptAt),
@@ -207,6 +208,8 @@ class UpdateAppProtocolSnapshotService {
   ) {
     return <String, dynamic>{
       'ID': CloudSyncSettingRow.ID,
+      'ParentFolderID': CloudSyncSettingRow.ParentFolderID,
+      'ParentFolderName': CloudSyncSettingRow.ParentFolderName,
       'RootFolderID': CloudSyncSettingRow.RootFolderID,
       'TransactionLogsFolderID': CloudSyncSettingRow.TransactionLogsFolderID,
       'EodLogsFolderID': CloudSyncSettingRow.EodLogsFolderID,

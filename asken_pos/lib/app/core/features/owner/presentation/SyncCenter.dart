@@ -29,6 +29,7 @@ class SyncCenterPage extends ConsumerWidget {
         data: (Rows) => RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(TransactionSyncBatchesProvider);
+            await ref.read(TransactionSyncBatchesProvider.future);
           },
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -84,6 +85,10 @@ class _SummaryCard extends StatelessWidget {
     final UploadingCount = Rows.where(
       (Batch) => Batch.Status == 'uploading',
     ).length;
+    final UnuploadedFileCount = Rows.fold<int>(
+      0,
+      (Count, Batch) => Count + _UnuploadedFileCount(Batch),
+    );
 
     return Card(
       child: Padding(
@@ -92,7 +97,11 @@ class _SummaryCard extends StatelessWidget {
           spacing: 20,
           runSpacing: 12,
           children: [
-            _SummaryValue(Label: 'Pending', Value: PendingCount),
+            _SummaryValue(Label: 'Pending batches', Value: PendingCount),
+            _SummaryValue(
+              Label: 'Unuploaded files',
+              Value: UnuploadedFileCount,
+            ),
             _SummaryValue(Label: 'Uploading', Value: UploadingCount),
             _SummaryValue(Label: 'Failed', Value: FailedCount),
             _SummaryValue(Label: 'Synced', Value: SyncedCount),
@@ -100,6 +109,23 @@ class _SummaryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  int _UnuploadedFileCount(TransactionSyncBatche Batch) {
+    if (Batch.Status == 'synced') {
+      return 0;
+    }
+
+    final RemoteFileIDs = [
+      Batch.RemoteFileID,
+      Batch.RemoteTextFileID,
+      Batch.EodRemoteFileID,
+      Batch.EodRemoteTextFileID,
+    ];
+
+    return RemoteFileIDs.where(
+      (RemoteFileID) => RemoteFileID == null || RemoteFileID.isEmpty,
+    ).length;
   }
 }
 
@@ -144,9 +170,10 @@ class _SyncBatchTile extends StatelessWidget {
         leading: Icon(_StatusIcon(Status), color: StatusColor),
         title: Text(Batch.BusinessDate),
         subtitle: Text(
-          '${Batch.FileName} / ${Batch.TextFileName ?? 'TXT unavailable'}\n'
-          '${Batch.EodFileName ?? 'EOD CSV unavailable'} / '
-          '${Batch.EodTextFileName ?? 'EOD TXT unavailable'}\n'
+          'Report: ${Batch.FileName}\n'
+          'Data: ${Batch.TextFileName ?? 'CSV unavailable'}\n'
+          'EOD: ${Batch.EodFileName ?? 'EOD workbook unavailable'} / '
+          '${Batch.EodTextFileName ?? 'EOD CSV unavailable'}\n'
           'Attempts: ${Batch.AttemptCount}'
           '${LastAttempt == null ? '' : '\nLast attempt: ${DateFormat('MMM d, yyyy h:mm a').format(LastAttempt)}'}'
           '${Batch.LastError == null ? '' : '\nError: ${Batch.LastError}'}',

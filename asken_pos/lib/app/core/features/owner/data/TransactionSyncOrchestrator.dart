@@ -10,26 +10,26 @@ import 'package:asken_pos/app/core/features/owner/data/CloudSyncSettingsService.
 class PreparedTransactionBatch {
   final TransactionSyncBatche Batch;
   final List<TransactionRecord> Records;
-  final File CsvFile;
-  final File TextFile;
+  final File TransactionPrimaryFile;
+  final File TransactionCsvFile;
+  final File EodPrimaryFile;
   final File EodCsvFile;
-  final File EodTextFile;
-  final String CsvChecksum;
-  final String TextChecksum;
-  final String EodChecksum;
-  final String EodTextChecksum;
+  final String TransactionPrimaryChecksum;
+  final String TransactionCsvChecksum;
+  final String EodPrimaryChecksum;
+  final String EodCsvChecksum;
 
   const PreparedTransactionBatch({
     required this.Batch,
     required this.Records,
-    required this.CsvFile,
-    required this.TextFile,
+    required this.TransactionPrimaryFile,
+    required this.TransactionCsvFile,
+    required this.EodPrimaryFile,
     required this.EodCsvFile,
-    required this.EodTextFile,
-    required this.CsvChecksum,
-    required this.TextChecksum,
-    required this.EodChecksum,
-    required this.EodTextChecksum,
+    required this.TransactionPrimaryChecksum,
+    required this.TransactionCsvChecksum,
+    required this.EodPrimaryChecksum,
+    required this.EodCsvChecksum,
   });
 }
 
@@ -101,44 +101,48 @@ class TransactionSyncOrchestrator {
         );
       }
 
-      final CsvFile = await ExportService.SaveCsv(
+      final TransactionPrimaryFile = await ExportService.SavePdf(
         Records: Records,
         FileName: Batch.FileName,
       );
-      final TextFileName = Batch.TextFileName ?? _TextFileName(Batch.FileName);
-      final TextFile = await ExportService.SaveText(
+      final TransactionCsvFileName =
+          Batch.TextFileName ?? _CsvFileName(Batch.FileName);
+      final TransactionCsvFile = await ExportService.SaveCsv(
         Records: Records,
-        FileName: TextFileName,
+        FileName: TransactionCsvFileName,
       );
-      final EodFileName = Batch.EodFileName ?? 'Eod_${Batch.BusinessDate}.csv';
-      final EodTextFileName =
-          Batch.EodTextFileName ?? 'Eod_${Batch.BusinessDate}.txt';
+      final EodPrimaryFileName =
+          Batch.EodFileName ?? 'Eod_${Batch.BusinessDate}.xlsx';
+      final EodCsvFileName =
+          Batch.EodTextFileName ?? 'Eod_${Batch.BusinessDate}.csv';
+      final EodPrimaryFile = await EodExportService.SaveExcel(
+        Details: EodDetails,
+        FileName: EodPrimaryFileName,
+      );
       final EodCsvFile = await EodExportService.SaveCsv(
         Details: EodDetails,
-        FileName: EodFileName,
+        FileName: EodCsvFileName,
       );
-      final EodTextFile = await EodExportService.SaveText(
-        Details: EodDetails,
-        FileName: EodTextFileName,
+      final TransactionPrimaryChecksum = await _Checksum(
+        TransactionPrimaryFile,
       );
-      final CsvChecksum = await _Checksum(CsvFile);
-      final TextChecksum = await _Checksum(TextFile);
-      final EodChecksum = await _Checksum(EodCsvFile);
-      final EodTextChecksum = await _Checksum(EodTextFile);
+      final TransactionCsvChecksum = await _Checksum(TransactionCsvFile);
+      final EodPrimaryChecksum = await _Checksum(EodPrimaryFile);
+      final EodCsvChecksum = await _Checksum(EodCsvFile);
 
       await BatchService.MarkBatchPrepared(
         BatchID: Batch.ID,
-        LocalFilePath: CsvFile.path,
-        TextFileName: TextFileName,
-        TextLocalFilePath: TextFile.path,
-        Checksum: CsvChecksum,
-        TextChecksum: TextChecksum,
-        EodFileName: EodFileName,
-        EodLocalFilePath: EodCsvFile.path,
-        EodTextFileName: EodTextFileName,
-        EodTextLocalFilePath: EodTextFile.path,
-        EodChecksum: EodChecksum,
-        EodTextChecksum: EodTextChecksum,
+        LocalFilePath: TransactionPrimaryFile.path,
+        TextFileName: TransactionCsvFileName,
+        TextLocalFilePath: TransactionCsvFile.path,
+        Checksum: TransactionPrimaryChecksum,
+        TextChecksum: TransactionCsvChecksum,
+        EodFileName: EodPrimaryFileName,
+        EodLocalFilePath: EodPrimaryFile.path,
+        EodTextFileName: EodCsvFileName,
+        EodTextLocalFilePath: EodCsvFile.path,
+        EodChecksum: EodPrimaryChecksum,
+        EodTextChecksum: EodCsvChecksum,
         RecordCount: Records.length,
       );
 
@@ -152,14 +156,14 @@ class TransactionSyncOrchestrator {
       return PreparedTransactionBatch(
         Batch: PreparedBatch,
         Records: Records,
-        CsvFile: CsvFile,
-        TextFile: TextFile,
+        TransactionPrimaryFile: TransactionPrimaryFile,
+        TransactionCsvFile: TransactionCsvFile,
+        EodPrimaryFile: EodPrimaryFile,
         EodCsvFile: EodCsvFile,
-        EodTextFile: EodTextFile,
-        CsvChecksum: CsvChecksum,
-        TextChecksum: TextChecksum,
-        EodChecksum: EodChecksum,
-        EodTextChecksum: EodTextChecksum,
+        TransactionPrimaryChecksum: TransactionPrimaryChecksum,
+        TransactionCsvChecksum: TransactionCsvChecksum,
+        EodPrimaryChecksum: EodPrimaryChecksum,
+        EodCsvChecksum: EodCsvChecksum,
       );
     } catch (CaughtError, StackTrace) {
       if (Batch != null) {
@@ -193,10 +197,14 @@ class TransactionSyncOrchestrator {
     return sha256.convert(Bytes).toString();
   }
 
-  String _TextFileName(String CsvFileName) {
-    if (CsvFileName.toLowerCase().endsWith('.csv')) {
-      return '${CsvFileName.substring(0, CsvFileName.length - 4)}.txt';
+  String _CsvFileName(String PrimaryFileName) {
+    final ExtensionIndex = PrimaryFileName.lastIndexOf('.');
+    if (ExtensionIndex > 0) {
+      return '${PrimaryFileName.substring(0, ExtensionIndex)}.csv';
     }
-    return '$CsvFileName.txt';
+    if (PrimaryFileName.toLowerCase().endsWith('.csv')) {
+      return PrimaryFileName;
+    }
+    return '$PrimaryFileName.csv';
   }
 }

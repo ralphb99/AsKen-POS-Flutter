@@ -17,6 +17,7 @@ import 'package:asken_pos/app/core/features/owner/data/TransactionSyncOrchestrat
 import 'package:asken_pos/app/core/features/owner/data/GoogleDriveService.dart';
 import 'package:asken_pos/app/core/features/owner/data/GoogleDriveFileUploadService.dart';
 import 'package:asken_pos/app/core/features/owner/data/CloudSyncSettingsService.dart';
+import 'package:asken_pos/app/core/features/owner/data/GoogleDriveFolderPickerService.dart';
 import 'package:asken_pos/app/core/features/owner/data/TransactionSyncService.dart';
 import 'package:asken_pos/app/core/features/printing/data/ReceiptDataService.dart';
 import 'package:asken_pos/app/core/features/printing/data/StoreSettingsService.dart';
@@ -134,11 +135,16 @@ final TransactionSyncServiceProvider = Provider<TransactionSyncService>((ref) {
   );
 });
 
-final CloudSyncSettingsServiceProvider = Provider<CloudSyncSettingsService>(
-  (ref) {
-    return CloudSyncSettingsService(Database: ref.watch(AppDatabaseProvider));
-  },
-);
+final CloudSyncSettingsServiceProvider = Provider<CloudSyncSettingsService>((
+  ref,
+) {
+  return CloudSyncSettingsService(Database: ref.watch(AppDatabaseProvider));
+});
+
+final GoogleDriveFolderPickerServiceProvider =
+    Provider<GoogleDriveFolderPickerService>((ref) {
+      return const GoogleDriveFolderPickerService();
+    });
 
 final StoreSettingsServiceProvider = Provider<StoreSettingsService>((Ref) {
   return StoreSettingsService(Database: Ref.watch(AppDatabaseProvider));
@@ -211,10 +217,18 @@ final UpdateAppProtocolImportServiceProvider =
     });
 
 final TransactionSyncBatchesProvider =
-    StreamProvider.autoDispose<List<TransactionSyncBatche>>((ref) {
-      return ref
-          .watch(TransactionSyncBatchServiceProvider)
-          .WatchRecentBatches();
+    StreamProvider.autoDispose<List<TransactionSyncBatche>>((ref) async* {
+      final BatchService = ref.read(TransactionSyncBatchServiceProvider);
+      final CloudSettings = await ref
+          .read(CloudSyncSettingsServiceProvider)
+          .GetSettings();
+
+      await BatchService.EnsurePendingBatches(
+        TransactionLogsFolderID: CloudSettings.TransactionLogsFolderID,
+        EodLogsFolderID: CloudSettings.EodLogsFolderID,
+      );
+
+      yield* BatchService.WatchRecentBatches();
     });
 
 final OwnerTransactionRecordsProvider = FutureProvider.autoDispose

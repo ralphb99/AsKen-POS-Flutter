@@ -2,7 +2,10 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart' as Pdf;
+import 'package:pdf/widgets.dart' as PdfWidgets;
 import 'package:asken_pos/app/core/database/AppDatabase.dart';
+import 'package:asken_pos/app/core/features/checkout/domain/PaymentMethod.dart';
 
 class TransactionRecord {
   final Transaction TransactionData;
@@ -44,16 +47,18 @@ class TransactionRecordsService {
           mode: OrderingMode.desc,
         ),
       ]);
-    if (From != null || To != null) {
+    final FromDate = From;
+    final ToDate = To;
+    if (FromDate != null || ToDate != null) {
       TransactionQuery.where((Transaction) {
-        if (From != null && To != null) {
-          return Transaction.CreatedAt.isBiggerOrEqualValue(From!) &
-              Transaction.CreatedAt.isSmallerThanValue(To!);
+        if (FromDate != null && ToDate != null) {
+          return Transaction.CreatedAt.isBiggerOrEqualValue(FromDate) &
+              Transaction.CreatedAt.isSmallerThanValue(ToDate);
         }
-        if (From != null) {
-          return Transaction.CreatedAt.isBiggerOrEqualValue(From!);
+        if (FromDate != null) {
+          return Transaction.CreatedAt.isBiggerOrEqualValue(FromDate);
         }
-        return Transaction.CreatedAt.isSmallerThanValue(To!);
+        return Transaction.CreatedAt.isSmallerThanValue(ToDate!);
       });
     }
 
@@ -66,6 +71,7 @@ class TransactionRecordsService {
         TransactionData.ReceiptNumber,
         TransactionData.CashierName,
         TransactionData.PaymentMethod,
+        TransactionData.PaymentReference ?? '',
         TransactionData.Status,
         TransactionData.SyncStatus,
       ].join(' ').toLowerCase();
@@ -126,6 +132,79 @@ class TransactionExportService {
     return _SaveFile(FileName: FileName, Content: ToText(Records));
   }
 
+  Future<File> SavePdf({
+    required List<TransactionRecord> Records,
+    required String FileName,
+  }) async {
+    final Document = PdfWidgets.Document();
+    final Rows = <List<String>>[];
+
+    for (final Record in Records) {
+      final TransactionData = Record.TransactionData;
+      for (final Item in Record.Items) {
+        Rows.add([
+          TransactionData.ReceiptNumber,
+          TransactionData.CreatedAt.toIso8601String(),
+          TransactionData.CashierName,
+          PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod),
+          TransactionData.PaymentReference ?? '',
+          Item.ProductNameSnapshot,
+          Item.UnitSnapshot,
+          Item.Quantity.toString(),
+          _FormatAmount(Item.UnitPriceInCents),
+          _FormatAmount(Item.LineTotalInCents),
+          _FormatAmount(TransactionData.TotalInCents),
+          TransactionData.SyncStatus,
+        ]);
+      }
+    }
+
+    Document.addPage(
+      PdfWidgets.MultiPage(
+        pageFormat: Pdf.PdfPageFormat.a4.landscape,
+        margin: const PdfWidgets.EdgeInsets.all(24),
+        header: (Context) => PdfWidgets.Text(
+          'Transaction Log',
+          style: PdfWidgets.TextStyle(fontSize: 16),
+        ),
+        build: (Context) => [
+          PdfWidgets.Text('Transactions: ${Records.length}'),
+          PdfWidgets.SizedBox(height: 12),
+          PdfWidgets.TableHelper.fromTextArray(
+            headers: const [
+              'Receipt',
+              'Created At',
+              'Cashier',
+              'Payment',
+              'Payment Reference',
+              'Product',
+              'Unit',
+              'Qty',
+              'Unit Price',
+              'Line Total',
+              'Transaction Total',
+              'Sync Status',
+            ],
+            data: Rows,
+            headerStyle: PdfWidgets.TextStyle(
+              fontSize: 7,
+              fontWeight: PdfWidgets.FontWeight.bold,
+            ),
+            cellStyle: const PdfWidgets.TextStyle(fontSize: 6),
+            cellAlignments: {
+              7: PdfWidgets.Alignment.centerRight,
+              8: PdfWidgets.Alignment.centerRight,
+              9: PdfWidgets.Alignment.centerRight,
+              10: PdfWidgets.Alignment.centerRight,
+            },
+          ),
+        ],
+      ),
+    );
+
+    return _SaveBytes(FileName: FileName, Content: await Document.save());
+  }
+
   Future<File> _SaveFile({
     required String FileName,
     required String Content,
@@ -141,27 +220,47 @@ class TransactionExportService {
     return File(FilePath).writeAsString(Content);
   }
 
+  Future<File> _SaveBytes({
+    required String FileName,
+    required List<int> Content,
+  }) async {
+    final DocumentsDirectory = await getApplicationDocumentsDirectory();
+    final ExportDirectory = Directory(
+      '${DocumentsDirectory.path}${Platform.pathSeparator}transaction_exports',
+    );
+    await ExportDirectory.create(recursive: true);
+
+    final FilePath =
+        '${ExportDirectory.path}${Platform.pathSeparator}$FileName';
+    return File(FilePath).writeAsBytes(Content);
+  }
+
   String ToCsv(List<TransactionRecord> Records) {
     final Lines = <String>[
-      'ReceiptNumber,CreatedAt,CashierName,PaymentMethod,Product,Unit,Quantity,UnitPrice,LineTotal,TransactionTotal,SyncStatus',
+      'ReceiptNumber,CreatedAt,CashierName,PaymentMethod,PaymentReference,Product,Unit,Quantity,UnitPrice,LineTotal,TransactionTotal,SyncStatus',
     ];
 
     for (final Record in Records) {
       final TransactionData = Record.TransactionData;
       for (final Item in Record.Items) {
-        Lines.add([
-          _Escape(TransactionData.ReceiptNumber),
-          _Escape(TransactionData.CreatedAt.toIso8601String()),
-          _Escape(TransactionData.CashierName),
-          _Escape(TransactionData.PaymentMethod),
-          _Escape(Item.ProductNameSnapshot),
-          _Escape(Item.UnitSnapshot),
-          Item.Quantity,
-          _FormatAmount(Item.UnitPriceInCents),
-          _FormatAmount(Item.LineTotalInCents),
-          _FormatAmount(TransactionData.TotalInCents),
-          _Escape(TransactionData.SyncStatus),
-        ].join(','));
+        Lines.add(
+          [
+            _Escape(TransactionData.ReceiptNumber),
+            _Escape(TransactionData.CreatedAt.toIso8601String()),
+            _Escape(TransactionData.CashierName),
+            _Escape(
+              PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod),
+            ),
+            _Escape(TransactionData.PaymentReference ?? ''),
+            _Escape(Item.ProductNameSnapshot),
+            _Escape(Item.UnitSnapshot),
+            Item.Quantity,
+            _FormatAmount(Item.UnitPriceInCents),
+            _FormatAmount(Item.LineTotalInCents),
+            _FormatAmount(TransactionData.TotalInCents),
+            _Escape(TransactionData.SyncStatus),
+          ].join(','),
+        );
       }
     }
 
@@ -175,7 +274,13 @@ class TransactionExportService {
       Lines.add('Receipt: ${TransactionData.ReceiptNumber}');
       Lines.add('Date: ${TransactionData.CreatedAt.toIso8601String()}');
       Lines.add('Cashier: ${TransactionData.CashierName}');
-      Lines.add('Payment: ${TransactionData.PaymentMethod}');
+      Lines.add(
+        'Payment: ${PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod)}',
+      );
+      if (TransactionData.PaymentReference != null &&
+          TransactionData.PaymentReference!.isNotEmpty) {
+        Lines.add('Payment Reference: ${TransactionData.PaymentReference}');
+      }
       for (final Item in Record.Items) {
         Lines.add(
           '${Item.Quantity} ${Item.UnitSnapshot} ${Item.ProductNameSnapshot} '

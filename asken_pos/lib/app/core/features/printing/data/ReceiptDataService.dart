@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:asken_pos/app/core/database/AppDatabase.dart';
 import 'package:asken_pos/app/core/features/printing/domain/ReceiptData.dart';
 import 'package:asken_pos/app/core/features/printing/data/StoreSettingsService.dart';
+import 'package:asken_pos/app/core/features/checkout/domain/PaymentMethod.dart';
 
 class ReceiptDataService {
   final AppDatabase Database;
@@ -37,7 +38,9 @@ class ReceiptDataService {
       ReceiptNumber: TransactionData.ReceiptNumber,
       CashierName: TransactionData.CashierName,
       CreatedAt: TransactionData.CreatedAt,
-      PaymentMethod: TransactionData.PaymentMethod,
+      PaymentMethod: PaymentMethodCatalog.DisplayName(
+        TransactionData.PaymentMethod,
+      ),
       Items: TransactionItems.map(
         (Item) => ReceiptLineItem(
           ProductName: Item.ProductNameSnapshot,

@@ -200,6 +200,44 @@ class EodSummaryDetailsPage extends ConsumerWidget {
     }
   }
 
+  Future<void> _ExportExcel(
+    BuildContext Context,
+    WidgetRef Ref,
+    EodSummaryDetails Details,
+  ) async {
+    try {
+      final File ExportedFile = await Ref.read(EodSummaryExportServiceProvider)
+          .SaveExcel(
+            Details: Details,
+            FileName: 'asken_pos_eod_${Details.Summary.BusinessDate}.xlsx',
+          );
+
+      try {
+        await OpenFilex.open(ExportedFile.path);
+      } on MissingPluginException {
+        // The file is still saved when the native open plugin is unavailable.
+      } on PlatformException {
+        // The file is still saved when no spreadsheet app is installed.
+      }
+
+      if (!Context.mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(Context).showSnackBar(
+        SnackBar(content: Text('EOD Excel file saved: ${ExportedFile.path}')),
+      );
+    } catch (Error) {
+      if (!Context.mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(
+        Context,
+      ).showSnackBar(SnackBar(content: Text('Unable to export EOD: $Error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final DetailsState = ref.watch(EodSummaryDetailsProvider(BusinessDate));
@@ -210,9 +248,15 @@ class EodSummaryDetailsPage extends ConsumerWidget {
         actions: [
           if (DetailsState.value != null)
             IconButton(
+              tooltip: 'Export Excel workbook',
+              onPressed: () => _ExportExcel(context, ref, DetailsState.value!),
+              icon: const Icon(Icons.table_view),
+            ),
+          if (DetailsState.value != null)
+            IconButton(
               tooltip: 'Export spreadsheet CSV',
               onPressed: () => _ExportCsv(context, ref, DetailsState.value!),
-              icon: const Icon(Icons.save),
+              icon: const Icon(Icons.save_alt),
             ),
         ],
       ),

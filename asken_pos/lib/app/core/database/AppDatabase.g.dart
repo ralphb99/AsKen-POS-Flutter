@@ -882,6 +882,17 @@ class $TransactionsTable extends Transactions
     requiredDuringInsert: false,
     defaultValue: const Constant('cash'),
   );
+  static const VerificationMeta _PaymentReferenceMeta = const VerificationMeta(
+    'PaymentReference',
+  );
+  @override
+  late final GeneratedColumn<String> PaymentReference = GeneratedColumn<String>(
+    'payment_reference',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _SyncStatusMeta = const VerificationMeta(
     'SyncStatus',
   );
@@ -971,6 +982,7 @@ class $TransactionsTable extends Transactions
     TotalInCents,
     Status,
     PaymentMethod,
+    PaymentReference,
     SyncStatus,
     SyncAttemptCount,
     LastSyncAttemptAt,
@@ -1039,6 +1051,15 @@ class $TransactionsTable extends Transactions
         PaymentMethod.isAcceptableOrUnknown(
           data['payment_method']!,
           _PaymentMethodMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_reference')) {
+      context.handle(
+        _PaymentReferenceMeta,
+        PaymentReference.isAcceptableOrUnknown(
+          data['payment_reference']!,
+          _PaymentReferenceMeta,
         ),
       );
     }
@@ -1129,6 +1150,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}payment_method'],
       )!,
+      PaymentReference: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_reference'],
+      ),
       SyncStatus: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
@@ -1173,6 +1198,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final int TotalInCents;
   final String Status;
   final String PaymentMethod;
+  final String? PaymentReference;
 
   /// pending, uploading, synced, or failed.
   final String SyncStatus;
@@ -1189,6 +1215,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.TotalInCents,
     required this.Status,
     required this.PaymentMethod,
+    this.PaymentReference,
     required this.SyncStatus,
     required this.SyncAttemptCount,
     this.LastSyncAttemptAt,
@@ -1206,6 +1233,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     map['total_in_cents'] = Variable<int>(TotalInCents);
     map['status'] = Variable<String>(Status);
     map['payment_method'] = Variable<String>(PaymentMethod);
+    if (!nullToAbsent || PaymentReference != null) {
+      map['payment_reference'] = Variable<String>(PaymentReference);
+    }
     map['sync_status'] = Variable<String>(SyncStatus);
     map['sync_attempt_count'] = Variable<int>(SyncAttemptCount);
     if (!nullToAbsent || LastSyncAttemptAt != null) {
@@ -1232,6 +1262,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       TotalInCents: Value(TotalInCents),
       Status: Value(Status),
       PaymentMethod: Value(PaymentMethod),
+      PaymentReference: PaymentReference == null && nullToAbsent
+          ? const Value.absent()
+          : Value(PaymentReference),
       SyncStatus: Value(SyncStatus),
       SyncAttemptCount: Value(SyncAttemptCount),
       LastSyncAttemptAt: LastSyncAttemptAt == null && nullToAbsent
@@ -1262,6 +1295,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       TotalInCents: serializer.fromJson<int>(json['TotalInCents']),
       Status: serializer.fromJson<String>(json['Status']),
       PaymentMethod: serializer.fromJson<String>(json['PaymentMethod']),
+      PaymentReference: serializer.fromJson<String?>(json['PaymentReference']),
       SyncStatus: serializer.fromJson<String>(json['SyncStatus']),
       SyncAttemptCount: serializer.fromJson<int>(json['SyncAttemptCount']),
       LastSyncAttemptAt: serializer.fromJson<DateTime?>(
@@ -1283,6 +1317,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'TotalInCents': serializer.toJson<int>(TotalInCents),
       'Status': serializer.toJson<String>(Status),
       'PaymentMethod': serializer.toJson<String>(PaymentMethod),
+      'PaymentReference': serializer.toJson<String?>(PaymentReference),
       'SyncStatus': serializer.toJson<String>(SyncStatus),
       'SyncAttemptCount': serializer.toJson<int>(SyncAttemptCount),
       'LastSyncAttemptAt': serializer.toJson<DateTime?>(LastSyncAttemptAt),
@@ -1300,6 +1335,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     int? TotalInCents,
     String? Status,
     String? PaymentMethod,
+    Value<String?> PaymentReference = const Value.absent(),
     String? SyncStatus,
     int? SyncAttemptCount,
     Value<DateTime?> LastSyncAttemptAt = const Value.absent(),
@@ -1314,6 +1350,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     TotalInCents: TotalInCents ?? this.TotalInCents,
     Status: Status ?? this.Status,
     PaymentMethod: PaymentMethod ?? this.PaymentMethod,
+    PaymentReference: PaymentReference.present
+        ? PaymentReference.value
+        : this.PaymentReference,
     SyncStatus: SyncStatus ?? this.SyncStatus,
     SyncAttemptCount: SyncAttemptCount ?? this.SyncAttemptCount,
     LastSyncAttemptAt: LastSyncAttemptAt.present
@@ -1342,6 +1381,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       PaymentMethod: data.PaymentMethod.present
           ? data.PaymentMethod.value
           : this.PaymentMethod,
+      PaymentReference: data.PaymentReference.present
+          ? data.PaymentReference.value
+          : this.PaymentReference,
       SyncStatus: data.SyncStatus.present
           ? data.SyncStatus.value
           : this.SyncStatus,
@@ -1371,6 +1413,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('TotalInCents: $TotalInCents, ')
           ..write('Status: $Status, ')
           ..write('PaymentMethod: $PaymentMethod, ')
+          ..write('PaymentReference: $PaymentReference, ')
           ..write('SyncStatus: $SyncStatus, ')
           ..write('SyncAttemptCount: $SyncAttemptCount, ')
           ..write('LastSyncAttemptAt: $LastSyncAttemptAt, ')
@@ -1390,6 +1433,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     TotalInCents,
     Status,
     PaymentMethod,
+    PaymentReference,
     SyncStatus,
     SyncAttemptCount,
     LastSyncAttemptAt,
@@ -1408,6 +1452,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.TotalInCents == this.TotalInCents &&
           other.Status == this.Status &&
           other.PaymentMethod == this.PaymentMethod &&
+          other.PaymentReference == this.PaymentReference &&
           other.SyncStatus == this.SyncStatus &&
           other.SyncAttemptCount == this.SyncAttemptCount &&
           other.LastSyncAttemptAt == this.LastSyncAttemptAt &&
@@ -1424,6 +1469,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<int> TotalInCents;
   final Value<String> Status;
   final Value<String> PaymentMethod;
+  final Value<String?> PaymentReference;
   final Value<String> SyncStatus;
   final Value<int> SyncAttemptCount;
   final Value<DateTime?> LastSyncAttemptAt;
@@ -1438,6 +1484,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.TotalInCents = const Value.absent(),
     this.Status = const Value.absent(),
     this.PaymentMethod = const Value.absent(),
+    this.PaymentReference = const Value.absent(),
     this.SyncStatus = const Value.absent(),
     this.SyncAttemptCount = const Value.absent(),
     this.LastSyncAttemptAt = const Value.absent(),
@@ -1453,6 +1500,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required int TotalInCents,
     this.Status = const Value.absent(),
     this.PaymentMethod = const Value.absent(),
+    this.PaymentReference = const Value.absent(),
     this.SyncStatus = const Value.absent(),
     this.SyncAttemptCount = const Value.absent(),
     this.LastSyncAttemptAt = const Value.absent(),
@@ -1470,6 +1518,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? TotalInCents,
     Expression<String>? Status,
     Expression<String>? PaymentMethod,
+    Expression<String>? PaymentReference,
     Expression<String>? SyncStatus,
     Expression<int>? SyncAttemptCount,
     Expression<DateTime>? LastSyncAttemptAt,
@@ -1485,6 +1534,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (TotalInCents != null) 'total_in_cents': TotalInCents,
       if (Status != null) 'status': Status,
       if (PaymentMethod != null) 'payment_method': PaymentMethod,
+      if (PaymentReference != null) 'payment_reference': PaymentReference,
       if (SyncStatus != null) 'sync_status': SyncStatus,
       if (SyncAttemptCount != null) 'sync_attempt_count': SyncAttemptCount,
       if (LastSyncAttemptAt != null) 'last_sync_attempt_at': LastSyncAttemptAt,
@@ -1502,6 +1552,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<int>? TotalInCents,
     Value<String>? Status,
     Value<String>? PaymentMethod,
+    Value<String?>? PaymentReference,
     Value<String>? SyncStatus,
     Value<int>? SyncAttemptCount,
     Value<DateTime?>? LastSyncAttemptAt,
@@ -1517,6 +1568,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       TotalInCents: TotalInCents ?? this.TotalInCents,
       Status: Status ?? this.Status,
       PaymentMethod: PaymentMethod ?? this.PaymentMethod,
+      PaymentReference: PaymentReference ?? this.PaymentReference,
       SyncStatus: SyncStatus ?? this.SyncStatus,
       SyncAttemptCount: SyncAttemptCount ?? this.SyncAttemptCount,
       LastSyncAttemptAt: LastSyncAttemptAt ?? this.LastSyncAttemptAt,
@@ -1547,6 +1599,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     }
     if (PaymentMethod.present) {
       map['payment_method'] = Variable<String>(PaymentMethod.value);
+    }
+    if (PaymentReference.present) {
+      map['payment_reference'] = Variable<String>(PaymentReference.value);
     }
     if (SyncStatus.present) {
       map['sync_status'] = Variable<String>(SyncStatus.value);
@@ -1581,6 +1636,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('TotalInCents: $TotalInCents, ')
           ..write('Status: $Status, ')
           ..write('PaymentMethod: $PaymentMethod, ')
+          ..write('PaymentReference: $PaymentReference, ')
           ..write('SyncStatus: $SyncStatus, ')
           ..write('SyncAttemptCount: $SyncAttemptCount, ')
           ..write('LastSyncAttemptAt: $LastSyncAttemptAt, ')
@@ -5639,6 +5695,28 @@ class $CloudSyncSettingsTable extends CloudSyncSettings
       'PRIMARY KEY AUTOINCREMENT',
     ),
   );
+  static const VerificationMeta _ParentFolderIDMeta = const VerificationMeta(
+    'ParentFolderID',
+  );
+  @override
+  late final GeneratedColumn<String> ParentFolderID = GeneratedColumn<String>(
+    'parent_folder_i_d',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _ParentFolderNameMeta = const VerificationMeta(
+    'ParentFolderName',
+  );
+  @override
+  late final GeneratedColumn<String> ParentFolderName = GeneratedColumn<String>(
+    'parent_folder_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _RootFolderIDMeta = const VerificationMeta(
     'RootFolderID',
   );
@@ -5749,6 +5827,8 @@ class $CloudSyncSettingsTable extends CloudSyncSettings
   @override
   List<GeneratedColumn> get $columns => [
     ID,
+    ParentFolderID,
+    ParentFolderName,
     RootFolderID,
     TransactionLogsFolderID,
     EodLogsFolderID,
@@ -5773,6 +5853,24 @@ class $CloudSyncSettingsTable extends CloudSyncSettings
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_IDMeta, ID.isAcceptableOrUnknown(data['id']!, _IDMeta));
+    }
+    if (data.containsKey('parent_folder_i_d')) {
+      context.handle(
+        _ParentFolderIDMeta,
+        ParentFolderID.isAcceptableOrUnknown(
+          data['parent_folder_i_d']!,
+          _ParentFolderIDMeta,
+        ),
+      );
+    }
+    if (data.containsKey('parent_folder_name')) {
+      context.handle(
+        _ParentFolderNameMeta,
+        ParentFolderName.isAcceptableOrUnknown(
+          data['parent_folder_name']!,
+          _ParentFolderNameMeta,
+        ),
+      );
     }
     if (data.containsKey('root_folder_i_d')) {
       context.handle(
@@ -5869,6 +5967,14 @@ class $CloudSyncSettingsTable extends CloudSyncSettings
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
+      ParentFolderID: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_folder_i_d'],
+      ),
+      ParentFolderName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_folder_name'],
+      ),
       RootFolderID: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}root_folder_i_d'],
@@ -5917,6 +6023,8 @@ class $CloudSyncSettingsTable extends CloudSyncSettings
 class CloudSyncSetting extends DataClass
     implements Insertable<CloudSyncSetting> {
   final int ID;
+  final String? ParentFolderID;
+  final String? ParentFolderName;
   final String? RootFolderID;
   final String TransactionLogsFolderID;
   final String EodLogsFolderID;
@@ -5928,6 +6036,8 @@ class CloudSyncSetting extends DataClass
   final DateTime UpdatedAt;
   const CloudSyncSetting({
     required this.ID,
+    this.ParentFolderID,
+    this.ParentFolderName,
     this.RootFolderID,
     required this.TransactionLogsFolderID,
     required this.EodLogsFolderID,
@@ -5942,6 +6052,12 @@ class CloudSyncSetting extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(ID);
+    if (!nullToAbsent || ParentFolderID != null) {
+      map['parent_folder_i_d'] = Variable<String>(ParentFolderID);
+    }
+    if (!nullToAbsent || ParentFolderName != null) {
+      map['parent_folder_name'] = Variable<String>(ParentFolderName);
+    }
     if (!nullToAbsent || RootFolderID != null) {
       map['root_folder_i_d'] = Variable<String>(RootFolderID);
     }
@@ -5965,6 +6081,12 @@ class CloudSyncSetting extends DataClass
   CloudSyncSettingsCompanion toCompanion(bool nullToAbsent) {
     return CloudSyncSettingsCompanion(
       ID: Value(ID),
+      ParentFolderID: ParentFolderID == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ParentFolderID),
+      ParentFolderName: ParentFolderName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ParentFolderName),
       RootFolderID: RootFolderID == null && nullToAbsent
           ? const Value.absent()
           : Value(RootFolderID),
@@ -5990,6 +6112,8 @@ class CloudSyncSetting extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CloudSyncSetting(
       ID: serializer.fromJson<int>(json['ID']),
+      ParentFolderID: serializer.fromJson<String?>(json['ParentFolderID']),
+      ParentFolderName: serializer.fromJson<String?>(json['ParentFolderName']),
       RootFolderID: serializer.fromJson<String?>(json['RootFolderID']),
       TransactionLogsFolderID: serializer.fromJson<String>(
         json['TransactionLogsFolderID'],
@@ -6010,6 +6134,8 @@ class CloudSyncSetting extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'ID': serializer.toJson<int>(ID),
+      'ParentFolderID': serializer.toJson<String?>(ParentFolderID),
+      'ParentFolderName': serializer.toJson<String?>(ParentFolderName),
       'RootFolderID': serializer.toJson<String?>(RootFolderID),
       'TransactionLogsFolderID': serializer.toJson<String>(
         TransactionLogsFolderID,
@@ -6026,6 +6152,8 @@ class CloudSyncSetting extends DataClass
 
   CloudSyncSetting copyWith({
     int? ID,
+    Value<String?> ParentFolderID = const Value.absent(),
+    Value<String?> ParentFolderName = const Value.absent(),
     Value<String?> RootFolderID = const Value.absent(),
     String? TransactionLogsFolderID,
     String? EodLogsFolderID,
@@ -6037,6 +6165,12 @@ class CloudSyncSetting extends DataClass
     DateTime? UpdatedAt,
   }) => CloudSyncSetting(
     ID: ID ?? this.ID,
+    ParentFolderID: ParentFolderID.present
+        ? ParentFolderID.value
+        : this.ParentFolderID,
+    ParentFolderName: ParentFolderName.present
+        ? ParentFolderName.value
+        : this.ParentFolderName,
     RootFolderID: RootFolderID.present ? RootFolderID.value : this.RootFolderID,
     TransactionLogsFolderID:
         TransactionLogsFolderID ?? this.TransactionLogsFolderID,
@@ -6055,6 +6189,12 @@ class CloudSyncSetting extends DataClass
   CloudSyncSetting copyWithCompanion(CloudSyncSettingsCompanion data) {
     return CloudSyncSetting(
       ID: data.ID.present ? data.ID.value : this.ID,
+      ParentFolderID: data.ParentFolderID.present
+          ? data.ParentFolderID.value
+          : this.ParentFolderID,
+      ParentFolderName: data.ParentFolderName.present
+          ? data.ParentFolderName.value
+          : this.ParentFolderName,
       RootFolderID: data.RootFolderID.present
           ? data.RootFolderID.value
           : this.RootFolderID,
@@ -6087,6 +6227,8 @@ class CloudSyncSetting extends DataClass
   String toString() {
     return (StringBuffer('CloudSyncSetting(')
           ..write('ID: $ID, ')
+          ..write('ParentFolderID: $ParentFolderID, ')
+          ..write('ParentFolderName: $ParentFolderName, ')
           ..write('RootFolderID: $RootFolderID, ')
           ..write('TransactionLogsFolderID: $TransactionLogsFolderID, ')
           ..write('EodLogsFolderID: $EodLogsFolderID, ')
@@ -6103,6 +6245,8 @@ class CloudSyncSetting extends DataClass
   @override
   int get hashCode => Object.hash(
     ID,
+    ParentFolderID,
+    ParentFolderName,
     RootFolderID,
     TransactionLogsFolderID,
     EodLogsFolderID,
@@ -6118,6 +6262,8 @@ class CloudSyncSetting extends DataClass
       identical(this, other) ||
       (other is CloudSyncSetting &&
           other.ID == this.ID &&
+          other.ParentFolderID == this.ParentFolderID &&
+          other.ParentFolderName == this.ParentFolderName &&
           other.RootFolderID == this.RootFolderID &&
           other.TransactionLogsFolderID == this.TransactionLogsFolderID &&
           other.EodLogsFolderID == this.EodLogsFolderID &&
@@ -6131,6 +6277,8 @@ class CloudSyncSetting extends DataClass
 
 class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   final Value<int> ID;
+  final Value<String?> ParentFolderID;
+  final Value<String?> ParentFolderName;
   final Value<String?> RootFolderID;
   final Value<String> TransactionLogsFolderID;
   final Value<String> EodLogsFolderID;
@@ -6142,6 +6290,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   final Value<DateTime> UpdatedAt;
   const CloudSyncSettingsCompanion({
     this.ID = const Value.absent(),
+    this.ParentFolderID = const Value.absent(),
+    this.ParentFolderName = const Value.absent(),
     this.RootFolderID = const Value.absent(),
     this.TransactionLogsFolderID = const Value.absent(),
     this.EodLogsFolderID = const Value.absent(),
@@ -6154,6 +6304,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   });
   CloudSyncSettingsCompanion.insert({
     this.ID = const Value.absent(),
+    this.ParentFolderID = const Value.absent(),
+    this.ParentFolderName = const Value.absent(),
     this.RootFolderID = const Value.absent(),
     required String TransactionLogsFolderID,
     required String EodLogsFolderID,
@@ -6167,6 +6319,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
        EodLogsFolderID = Value(EodLogsFolderID);
   static Insertable<CloudSyncSetting> custom({
     Expression<int>? ID,
+    Expression<String>? ParentFolderID,
+    Expression<String>? ParentFolderName,
     Expression<String>? RootFolderID,
     Expression<String>? TransactionLogsFolderID,
     Expression<String>? EodLogsFolderID,
@@ -6179,6 +6333,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   }) {
     return RawValuesInsertable({
       if (ID != null) 'id': ID,
+      if (ParentFolderID != null) 'parent_folder_i_d': ParentFolderID,
+      if (ParentFolderName != null) 'parent_folder_name': ParentFolderName,
       if (RootFolderID != null) 'root_folder_i_d': RootFolderID,
       if (TransactionLogsFolderID != null)
         'transaction_logs_folder_i_d': TransactionLogsFolderID,
@@ -6194,6 +6350,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
 
   CloudSyncSettingsCompanion copyWith({
     Value<int>? ID,
+    Value<String?>? ParentFolderID,
+    Value<String?>? ParentFolderName,
     Value<String?>? RootFolderID,
     Value<String>? TransactionLogsFolderID,
     Value<String>? EodLogsFolderID,
@@ -6206,6 +6364,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   }) {
     return CloudSyncSettingsCompanion(
       ID: ID ?? this.ID,
+      ParentFolderID: ParentFolderID ?? this.ParentFolderID,
+      ParentFolderName: ParentFolderName ?? this.ParentFolderName,
       RootFolderID: RootFolderID ?? this.RootFolderID,
       TransactionLogsFolderID:
           TransactionLogsFolderID ?? this.TransactionLogsFolderID,
@@ -6224,6 +6384,12 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
     final map = <String, Expression>{};
     if (ID.present) {
       map['id'] = Variable<int>(ID.value);
+    }
+    if (ParentFolderID.present) {
+      map['parent_folder_i_d'] = Variable<String>(ParentFolderID.value);
+    }
+    if (ParentFolderName.present) {
+      map['parent_folder_name'] = Variable<String>(ParentFolderName.value);
     }
     if (RootFolderID.present) {
       map['root_folder_i_d'] = Variable<String>(RootFolderID.value);
@@ -6261,6 +6427,8 @@ class CloudSyncSettingsCompanion extends UpdateCompanion<CloudSyncSetting> {
   String toString() {
     return (StringBuffer('CloudSyncSettingsCompanion(')
           ..write('ID: $ID, ')
+          ..write('ParentFolderID: $ParentFolderID, ')
+          ..write('ParentFolderName: $ParentFolderName, ')
           ..write('RootFolderID: $RootFolderID, ')
           ..write('TransactionLogsFolderID: $TransactionLogsFolderID, ')
           ..write('EodLogsFolderID: $EodLogsFolderID, ')
@@ -7200,6 +7368,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required int TotalInCents,
       Value<String> Status,
       Value<String> PaymentMethod,
+      Value<String?> PaymentReference,
       Value<String> SyncStatus,
       Value<int> SyncAttemptCount,
       Value<DateTime?> LastSyncAttemptAt,
@@ -7216,6 +7385,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<int> TotalInCents,
       Value<String> Status,
       Value<String> PaymentMethod,
+      Value<String?> PaymentReference,
       Value<String> SyncStatus,
       Value<int> SyncAttemptCount,
       Value<DateTime?> LastSyncAttemptAt,
@@ -7311,6 +7481,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get PaymentMethod => $composableBuilder(
     column: $table.PaymentMethod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get PaymentReference => $composableBuilder(
+    column: $table.PaymentReference,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7439,6 +7614,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get PaymentReference => $composableBuilder(
+    column: $table.PaymentReference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get SyncStatus => $composableBuilder(
     column: $table.SyncStatus,
     builder: (column) => ColumnOrderings(column),
@@ -7507,6 +7687,11 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get PaymentMethod => $composableBuilder(
     column: $table.PaymentMethod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get PaymentReference => $composableBuilder(
+    column: $table.PaymentReference,
     builder: (column) => column,
   );
 
@@ -7630,6 +7815,7 @@ class $$TransactionsTableTableManager
                 Value<int> TotalInCents = const Value.absent(),
                 Value<String> Status = const Value.absent(),
                 Value<String> PaymentMethod = const Value.absent(),
+                Value<String?> PaymentReference = const Value.absent(),
                 Value<String> SyncStatus = const Value.absent(),
                 Value<int> SyncAttemptCount = const Value.absent(),
                 Value<DateTime?> LastSyncAttemptAt = const Value.absent(),
@@ -7644,6 +7830,7 @@ class $$TransactionsTableTableManager
                 TotalInCents: TotalInCents,
                 Status: Status,
                 PaymentMethod: PaymentMethod,
+                PaymentReference: PaymentReference,
                 SyncStatus: SyncStatus,
                 SyncAttemptCount: SyncAttemptCount,
                 LastSyncAttemptAt: LastSyncAttemptAt,
@@ -7660,6 +7847,7 @@ class $$TransactionsTableTableManager
                 required int TotalInCents,
                 Value<String> Status = const Value.absent(),
                 Value<String> PaymentMethod = const Value.absent(),
+                Value<String?> PaymentReference = const Value.absent(),
                 Value<String> SyncStatus = const Value.absent(),
                 Value<int> SyncAttemptCount = const Value.absent(),
                 Value<DateTime?> LastSyncAttemptAt = const Value.absent(),
@@ -7674,6 +7862,7 @@ class $$TransactionsTableTableManager
                 TotalInCents: TotalInCents,
                 Status: Status,
                 PaymentMethod: PaymentMethod,
+                PaymentReference: PaymentReference,
                 SyncStatus: SyncStatus,
                 SyncAttemptCount: SyncAttemptCount,
                 LastSyncAttemptAt: LastSyncAttemptAt,
@@ -9465,6 +9654,10 @@ class $$EodSummariesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get CreatedAt => $composableBuilder(
+    column: $table.CreatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 
   ColumnOrderings<DateTime> get UpdatedAt => $composableBuilder(
     column: $table.UpdatedAt,
@@ -10337,6 +10530,8 @@ typedef $$StoreSettingsTableProcessedTableManager =
 typedef $$CloudSyncSettingsTableCreateCompanionBuilder =
     CloudSyncSettingsCompanion Function({
       Value<int> ID,
+      Value<String?> ParentFolderID,
+      Value<String?> ParentFolderName,
       Value<String?> RootFolderID,
       required String TransactionLogsFolderID,
       required String EodLogsFolderID,
@@ -10350,6 +10545,8 @@ typedef $$CloudSyncSettingsTableCreateCompanionBuilder =
 typedef $$CloudSyncSettingsTableUpdateCompanionBuilder =
     CloudSyncSettingsCompanion Function({
       Value<int> ID,
+      Value<String?> ParentFolderID,
+      Value<String?> ParentFolderName,
       Value<String?> RootFolderID,
       Value<String> TransactionLogsFolderID,
       Value<String> EodLogsFolderID,
@@ -10372,6 +10569,16 @@ class $$CloudSyncSettingsTableFilterComposer
   });
   ColumnFilters<int> get ID => $composableBuilder(
     column: $table.ID,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ParentFolderID => $composableBuilder(
+    column: $table.ParentFolderID,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ParentFolderName => $composableBuilder(
+    column: $table.ParentFolderName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10435,6 +10642,16 @@ class $$CloudSyncSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get ParentFolderID => $composableBuilder(
+    column: $table.ParentFolderID,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ParentFolderName => $composableBuilder(
+    column: $table.ParentFolderName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get RootFolderID => $composableBuilder(
     column: $table.RootFolderID,
     builder: (column) => ColumnOrderings(column),
@@ -10492,6 +10709,16 @@ class $$CloudSyncSettingsTableAnnotationComposer
   });
   GeneratedColumn<int> get ID =>
       $composableBuilder(column: $table.ID, builder: (column) => column);
+
+  GeneratedColumn<String> get ParentFolderID => $composableBuilder(
+    column: $table.ParentFolderID,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ParentFolderName => $composableBuilder(
+    column: $table.ParentFolderName,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get RootFolderID => $composableBuilder(
     column: $table.RootFolderID,
@@ -10578,6 +10805,8 @@ class $$CloudSyncSettingsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> ID = const Value.absent(),
+                Value<String?> ParentFolderID = const Value.absent(),
+                Value<String?> ParentFolderName = const Value.absent(),
                 Value<String?> RootFolderID = const Value.absent(),
                 Value<String> TransactionLogsFolderID = const Value.absent(),
                 Value<String> EodLogsFolderID = const Value.absent(),
@@ -10589,6 +10818,8 @@ class $$CloudSyncSettingsTableTableManager
                 Value<DateTime> UpdatedAt = const Value.absent(),
               }) => CloudSyncSettingsCompanion(
                 ID: ID,
+                ParentFolderID: ParentFolderID,
+                ParentFolderName: ParentFolderName,
                 RootFolderID: RootFolderID,
                 TransactionLogsFolderID: TransactionLogsFolderID,
                 EodLogsFolderID: EodLogsFolderID,
@@ -10602,6 +10833,8 @@ class $$CloudSyncSettingsTableTableManager
           createCompanionCallback:
               ({
                 Value<int> ID = const Value.absent(),
+                Value<String?> ParentFolderID = const Value.absent(),
+                Value<String?> ParentFolderName = const Value.absent(),
                 Value<String?> RootFolderID = const Value.absent(),
                 required String TransactionLogsFolderID,
                 required String EodLogsFolderID,
@@ -10613,6 +10846,8 @@ class $$CloudSyncSettingsTableTableManager
                 Value<DateTime> UpdatedAt = const Value.absent(),
               }) => CloudSyncSettingsCompanion.insert(
                 ID: ID,
+                ParentFolderID: ParentFolderID,
+                ParentFolderName: ParentFolderName,
                 RootFolderID: RootFolderID,
                 TransactionLogsFolderID: TransactionLogsFolderID,
                 EodLogsFolderID: EodLogsFolderID,

@@ -8,6 +8,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:asken_pos/app/core/features/checkout/data/AppProviders.dart';
 import 'package:asken_pos/app/core/features/printing/application/TransactionPrintNotifier.dart';
 import 'package:asken_pos/app/core/features/owner/data/TransactionRecordsService.dart';
+import 'package:asken_pos/app/core/features/checkout/domain/PaymentMethod.dart';
 
 class TransactionRecordsPage extends ConsumerStatefulWidget {
   const TransactionRecordsPage({super.key});
@@ -91,6 +92,12 @@ class _TransactionRecordsPageState
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.picture_as_pdf),
+              title: const Text('Save and open PDF report'),
+              onTap: () => Navigator.pop(Context, 'pdf_open'),
+            ),
+
+            ListTile(
               leading: const Icon(Icons.document_scanner),
               title: const Text('Save and open CSV file'),
               onTap: () => Navigator.pop(Context, 'csv_open'),
@@ -108,11 +115,17 @@ class _TransactionRecordsPageState
 
     if (ExportType == null || !mounted) return;
     final DateLabel = DateFormat('yyyyMMdd').format(SelectedRange.From);
+    final IsPdf = ExportType.startsWith('pdf');
     final IsCsv = ExportType.startsWith('csv');
     final ShouldOpen = ExportType.endsWith('open');
     late final File ExportedFile;
     try {
-      ExportedFile = IsCsv
+      ExportedFile = IsPdf
+          ? await ExportService.SavePdf(
+              Records: Records,
+              FileName: 'asken_pos_transactions_$DateLabel.pdf',
+            )
+          : IsCsv
           ? await ExportService.SaveCsv(
               Records: Records,
               FileName: 'asken_pos_transactions_$DateLabel.csv',
@@ -199,7 +212,8 @@ class _TransactionRecordsPageState
             return [
               TransactionData.ReceiptNumber,
               TransactionData.CashierName,
-              TransactionData.PaymentMethod,
+              PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod),
+              TransactionData.PaymentReference ?? '',
               TransactionData.Status,
               TransactionData.SyncStatus,
             ].join(' ').toLowerCase().contains(Query);
@@ -283,6 +297,7 @@ class _TransactionRecordsPageState
                               ),
                               subtitle: Text(
                                 'Cashier: ${TransactionData.CashierName}'
+                                '\nPayment: ${PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod)}'
                                 '\nDate: ${DateFormat('MMM d, yyyy h:mm a').format(TransactionData.CreatedAt)}\n'
                                 'Sync Status: ${TransactionData.SyncStatus.toUpperCase()}',
                               ),
@@ -338,7 +353,12 @@ class TransactionRecordDetailsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text('Cashier: ${TransactionData.CashierName}'),
-          Text('Payment: ${TransactionData.PaymentMethod}'),
+          Text(
+            'Payment: ${PaymentMethodCatalog.DisplayName(TransactionData.PaymentMethod)}',
+          ),
+          if (TransactionData.PaymentReference != null &&
+              TransactionData.PaymentReference!.isNotEmpty)
+            Text('Payment Reference: ${TransactionData.PaymentReference}'),
           Text('Status: ${TransactionData.Status}'),
           Text('Sync: ${TransactionData.SyncStatus}'),
           const SizedBox(height: 16),

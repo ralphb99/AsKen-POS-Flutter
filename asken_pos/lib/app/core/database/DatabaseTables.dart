@@ -41,6 +41,8 @@ class Transactions extends Table {
 
   TextColumn get PaymentMethod => text().withDefault(const Constant('cash'))();
 
+  TextColumn get PaymentReference => text().nullable()();
+
   /// pending, uploading, synced, or failed.
   TextColumn get SyncStatus => text().withDefault(const Constant('pending'))();
 
@@ -208,6 +210,10 @@ class StoreSettings extends Table {
 
 class CloudSyncSettings extends Table {
   IntColumn get ID => integer().autoIncrement()();
+
+  TextColumn get ParentFolderID => text().nullable()();
+
+  TextColumn get ParentFolderName => text().nullable()();
 
   TextColumn get RootFolderID => text().nullable()();
 

@@ -25,9 +25,7 @@ class GoogleDriveFileUploadService {
     );
     final Metadata = Drive.File(
       name: FileName,
-      parents: RemoteFileID == null
-          ? <String>[ParentFolderID]
-          : null,
+      parents: RemoteFileID == null ? <String>[ParentFolderID] : null,
     );
 
     if (RemoteFileID == null) {
@@ -40,11 +38,26 @@ class GoogleDriveFileUploadService {
       );
     }
 
+    final ExistingMetadata = await DriveAPI.files.get(
+      RemoteFileID,
+      $fields: 'id,parents',
+      supportsAllDrives: true,
+    );
+    final ExistingParentIDs = ExistingMetadata is Drive.File
+        ? ExistingMetadata.parents ?? const <String>[]
+        : const <String>[];
+    final ShouldAddParent = !ExistingParentIDs.contains(ParentFolderID);
+    final ParentsToRemove = ExistingParentIDs.where(
+      (FolderID) => FolderID != ParentFolderID,
+    ).join(',');
+
     return DriveAPI.files.update(
       Metadata,
       RemoteFileID,
       uploadMedia: Media,
       uploadOptions: Commons.UploadOptions.resumable,
+      addParents: ShouldAddParent ? ParentFolderID : null,
+      removeParents: ParentsToRemove.isEmpty ? null : ParentsToRemove,
       supportsAllDrives: true,
       $fields: 'id,name,mimeType,parents',
     );

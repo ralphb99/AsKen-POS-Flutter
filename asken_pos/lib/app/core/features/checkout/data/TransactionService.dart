@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:drift/drift.dart';
 import 'package:asken_pos/app/core/database/AppDatabase.dart';
 import 'package:asken_pos/app/core/features/checkout/domain/Cart.dart';
+import 'package:asken_pos/app/core/features/checkout/domain/PaymentMethod.dart';
 import 'package:asken_pos/app/core/features/owner/data/EodSummaryService.dart';
 import 'package:asken_pos/app/core/features/owner/domain/EodSummary.dart';
 
@@ -15,10 +16,22 @@ class TransactionService {
     required String CashierName,
     required List<CartItem> CartItems,
     required int CartTotalInCents,
+    String PaymentMethod = PaymentMethodCatalog.Cash,
+    String? PaymentReference,
   }) async {
     if (CartItems.isEmpty) {
       throw ArgumentError('A transaction must contain at least one item.');
     }
+
+    if (CartTotalInCents <= 0) {
+      throw ArgumentError('A transaction total must be greater than zero.');
+    }
+
+    if (!PaymentMethodCatalog.IsSupported(PaymentMethod)) {
+      throw ArgumentError('The selected payment method is not supported.');
+    }
+
+    final NormalizedPaymentReference = PaymentReference?.trim();
 
     final ReceiptNumber = _CreateReceiptNumber();
 
@@ -28,7 +41,13 @@ class TransactionService {
           ReceiptNumber: ReceiptNumber,
           CashierName: CashierName,
           TotalInCents: CartTotalInCents,
-          PaymentMethod: const Value('cash'),
+          PaymentMethod: Value(PaymentMethod),
+          PaymentReference: Value(
+            NormalizedPaymentReference == null ||
+                    NormalizedPaymentReference.isEmpty
+                ? null
+                : NormalizedPaymentReference,
+          ),
         ),
       );
 

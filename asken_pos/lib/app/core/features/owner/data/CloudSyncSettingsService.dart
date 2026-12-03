@@ -55,7 +55,9 @@ class CloudSyncSettingsService {
     );
   }
 
-  Future<void> BeginProvisioning() async {
+  Future<void> BeginProvisioning({
+    bool RegenerateInstallationID = false,
+  }) async {
     final Settings = await GetSettings();
 
     await (Database.update(
@@ -66,9 +68,67 @@ class CloudSyncSettingsService {
         TransactionLogsFolderID: const Value(''),
         EodLogsFolderID: const Value(''),
         FolderOwnerEmail: const Value(null),
+        InstallationID: RegenerateInstallationID
+            ? Value(_CreateInstallationID())
+            : const Value.absent(),
         ProvisioningStatus: const Value(ProvisioningStatus),
         IsAppOwned: const Value(false),
         LastValidatedAt: const Value(null),
+        UpdatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> SetParentFolder({
+    required String? ParentFolderID,
+    String? ParentFolderName,
+  }) async {
+    final Settings = await GetSettings();
+    final NormalizedParentFolderID = ParentFolderID?.trim();
+    final HasParentFolder =
+        NormalizedParentFolderID != null && NormalizedParentFolderID.isNotEmpty;
+    final NormalizedParentFolderName = ParentFolderName?.trim();
+
+    await (Database.update(
+      Database.cloudSyncSettings,
+    )..where((Setting) => Setting.ID.equals(Settings.ID))).write(
+      CloudSyncSettingsCompanion(
+        ParentFolderID: HasParentFolder
+            ? Value(NormalizedParentFolderID)
+            : const Value(null),
+        ParentFolderName: HasParentFolder
+            ? Value(
+                NormalizedParentFolderName == null ||
+                        NormalizedParentFolderName.isEmpty
+                    ? null
+                    : NormalizedParentFolderName,
+              )
+            : const Value(null),
+        RootFolderID: const Value(null),
+        TransactionLogsFolderID: const Value(''),
+        EodLogsFolderID: const Value(''),
+        FolderOwnerEmail: const Value(null),
+        InstallationID: Value(_CreateInstallationID()),
+        ProvisioningStatus: const Value(UnprovisionedStatus),
+        IsAppOwned: const Value(false),
+        LastValidatedAt: const Value(null),
+        UpdatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> SaveParentFolderName({required String ParentFolderName}) async {
+    final Settings = await GetSettings();
+    final NormalizedParentFolderName = ParentFolderName.trim();
+    if (NormalizedParentFolderName.isEmpty) {
+      return;
+    }
+
+    await (Database.update(
+      Database.cloudSyncSettings,
+    )..where((Setting) => Setting.ID.equals(Settings.ID))).write(
+      CloudSyncSettingsCompanion(
+        ParentFolderName: Value(NormalizedParentFolderName),
         UpdatedAt: Value(DateTime.now()),
       ),
     );
@@ -162,8 +222,6 @@ class CloudSyncSettingsService {
       growable: false,
     );
 
-    return Bytes.map(
-      (Byte) => Byte.toRadixString(16).padLeft(2, '0'),
-    ).join();
+    return Bytes.map((Byte) => Byte.toRadixString(16).padLeft(2, '0')).join();
   }
 }

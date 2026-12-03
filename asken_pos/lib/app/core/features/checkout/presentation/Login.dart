@@ -74,7 +74,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                     Text(
-                      'AsKen POS',
+                      'Guanacos POS',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
@@ -82,7 +82,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     Text(
                       IsOwnerAccessVisible
                           ? 'Owner Dashboard'
-                          : 'Educational Supply Store',
+                          : 'Mario\'s Store',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
@@ -94,13 +94,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.done,
                         decoration: const InputDecoration(
-                          labelText: 'Cashier name',
+                          labelText: 'Cashier Name',
                           prefixIcon: Icon(Icons.person_outline),
                           border: OutlineInputBorder(),
                         ),
                         validator: (Value) {
                           if (Value == null || Value.trim().isEmpty) {
-                            return 'Please input name.';
+                            return 'Please input Cashier Name.';
                           }
 
                           return null;

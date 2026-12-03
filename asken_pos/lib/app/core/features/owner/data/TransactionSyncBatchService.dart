@@ -14,9 +14,10 @@ class TransactionSyncBatchService {
     final StartOfDay = _StartOfDay(BusinessDate);
     final EndOfDay = StartOfDay.add(const Duration(days: 1));
     final BusinessDateKey = _BusinessDateKey(StartOfDay);
-    final FileName = 'Transactions_$BusinessDateKey.csv';
-    final EodFileName = 'Eod_$BusinessDateKey.csv';
-    final EodTextFileName = 'Eod_$BusinessDateKey.txt';
+    final FileName = 'Transactions_$BusinessDateKey.pdf';
+    final TextFileName = 'Transactions_$BusinessDateKey.csv';
+    final EodFileName = 'Eod_$BusinessDateKey.xlsx';
+    final EodTextFileName = 'Eod_$BusinessDateKey.csv';
 
     return Database.transaction(() async {
       var Batch =
@@ -31,11 +32,13 @@ class TransactionSyncBatchService {
               TransactionSyncBatchesCompanion.insert(
                 BusinessDate: BusinessDateKey,
                 FileName: FileName,
-                TextFileName: Value('Transactions_$BusinessDateKey.txt'),
+                TextFileName: Value(TextFileName),
                 EodFileName: Value(EodFileName),
                 EodTextFileName: Value(EodTextFileName),
-                TransactionLogsFolderID: Value(TransactionLogsFolderID),
-                EodLogsFolderID: Value(EodLogsFolderID),
+                TransactionLogsFolderID: _NullableFolderID(
+                  TransactionLogsFolderID,
+                ),
+                EodLogsFolderID: _NullableFolderID(EodLogsFolderID),
               ),
             );
 
@@ -62,14 +65,16 @@ class TransactionSyncBatchService {
         Database.transactionSyncBatches,
       )..where((Candidate) => Candidate.ID.equals(Batch!.ID))).write(
         TransactionSyncBatchesCompanion(
-          EodFileName: Value(EodFileName),
-          EodTextFileName: Value(EodTextFileName),
           TransactionLogsFolderID: Batch.TransactionLogsFolderID == null
-              ? Value(TransactionLogsFolderID)
+              ? _NullableFolderID(TransactionLogsFolderID)
               : const Value.absent(),
           EodLogsFolderID: Batch.EodLogsFolderID == null
-              ? Value(EodLogsFolderID)
+              ? _NullableFolderID(EodLogsFolderID)
               : const Value.absent(),
+          FileName: Value(FileName),
+          TextFileName: Value(TextFileName),
+          EodFileName: Value(EodFileName),
+          EodTextFileName: Value(EodTextFileName),
         ),
       );
 
@@ -88,6 +93,21 @@ class TransactionSyncBatchService {
         Database.transactionSyncBatches,
       )..where((Candidate) => Candidate.ID.equals(Batch!.ID))).getSingle());
     });
+  }
+
+  Future<void> EnsurePendingBatches({
+    required String TransactionLogsFolderID,
+    required String EodLogsFolderID,
+  }) async {
+    final BusinessDates = await GetBusinessDatesWithUnsyncedTransactions();
+
+    for (final BusinessDate in BusinessDates) {
+      await GetOrCreateDailyBatch(
+        BusinessDate: BusinessDate,
+        TransactionLogsFolderID: TransactionLogsFolderID,
+        EodLogsFolderID: EodLogsFolderID,
+      );
+    }
   }
 
   Future<TransactionSyncBatche?> GetBatch({required int BatchID}) {
@@ -357,6 +377,11 @@ class TransactionSyncBatchService {
 
   DateTime _StartOfDay(DateTime Date) =>
       DateTime(Date.year, Date.month, Date.day);
+
+  Value<String?> _NullableFolderID(String FolderID) {
+    final TrimmedFolderID = FolderID.trim();
+    return TrimmedFolderID.isEmpty ? const Value(null) : Value(TrimmedFolderID);
+  }
 
   String _BusinessDateKey(DateTime Date) {
     final Year = Date.year.toString().padLeft(4, '0');

@@ -118,6 +118,7 @@ class EodSummaryService {
       Summary: _ToRecord(SummaryRow),
       Lines: ItemRows.map(_ToLine).toList(growable: false),
       CashierNames: _GetCashierNames(Transactions),
+      PaymentMethods: _GetPaymentMethods(Transactions),
     );
   }
 
@@ -306,6 +307,35 @@ class EodSummaryService {
     ).where((CashierName) => CashierName.isNotEmpty).toSet().toList();
     CashierNames.sort();
     return List.unmodifiable(CashierNames);
+  }
+
+  List<EodPaymentMethodSummary> _GetPaymentMethods(
+    List<Transaction> Transactions,
+  ) {
+    final TransactionCounts = <String, int>{};
+    final SalesTotals = <String, int>{};
+
+    for (final TransactionData in Transactions) {
+      final Method = TransactionData.PaymentMethod;
+      TransactionCounts[Method] = (TransactionCounts[Method] ?? 0) + 1;
+      SalesTotals[Method] =
+          (SalesTotals[Method] ?? 0) + TransactionData.TotalInCents;
+    }
+
+    final Methods = TransactionCounts.keys
+        .map((Method) {
+          return EodPaymentMethodSummary(
+            PaymentMethod: Method,
+            TransactionCount: TransactionCounts[Method] ?? 0,
+            TotalSalesInCents: SalesTotals[Method] ?? 0,
+          );
+        })
+        .toList(growable: false);
+
+    Methods.sort(
+      (First, Second) => First.PaymentMethod.compareTo(Second.PaymentMethod),
+    );
+    return List.unmodifiable(Methods);
   }
 
   DateTime _StartOfDay(DateTime Date) =>
